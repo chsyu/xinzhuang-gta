@@ -28,10 +28,11 @@
     renderer.toneMappingExposure = 1.12;
     container.appendChild(renderer.domElement);
 
-    // Initialize World, Weather, Traffic, Player, Audio, UI
+    // Initialize World, Weather, Traffic, Living NPCs, Player, Audio, UI
     const world = XZ.createWorld(scene);
     const weather = XZ.createWeather(scene, world);
     const traffic = XZ.createTraffic(scene, world);
+    const npcs = XZ.createNPCs(scene, world);
     const player = XZ.createPlayer(scene, camera, world);
     const audio = XZ.createAudio();
     const ui = XZ.createUI(world, player, traffic, audio, weather);
@@ -218,14 +219,18 @@
         );
         // Slightly elevated horizon so title preview showcases glowing signs + drifting clouds + stars & moon!
         camera.lookAt(14 + sweep, 14.5, -106);
-        weather.update(dt, elapsed, player.state);
+        const previewWs = weather.update(dt, elapsed, player.state);
         traffic.update(dt, elapsed, signalState, player.state);
+        npcs.update(dt, elapsed, previewWs);
         renderer.render(scene, camera);
         return;
       }
 
       const weatherState = weather.update(dt, elapsed, player.state, {
-        onThunder: (intensity) => audio.playThunder(intensity),
+        onThunder: (intensity) => {
+          audio.playThunder(intensity);
+          npcs.onThunderFlash();
+        },
       });
 
       player.update(dt, elapsed, weatherState, {
@@ -237,6 +242,7 @@
       });
 
       const nearestVehicleDist = traffic.update(dt, elapsed, signalState, player.state);
+      npcs.update(dt, elapsed, weatherState);
       audio.updateAmbience(player.state, weatherState, nearestVehicleDist);
       ui.update(dt);
 

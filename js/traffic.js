@@ -63,75 +63,7 @@ XZ.createTraffic = function (scene, world) {
   spawnVehicle('scooter', innerLoop, 2, 0.75);
   spawnVehicle('scooter', innerLoop, 3, 0.25);
 
-  // ---- Smooth Organic Human Umbrella Pedestrians (Zero Robot Blocks!) ----
-  function spawnUmbrellaWalker(x, z, axis, minV, maxV, dir, coatHex, umbColor) {
-    const g = new THREE.Group();
-    const headMat = new THREE.MeshStandardMaterial({
-      map: Tex.createOrganicHeadTexture('#efd0b6', '#1c1d22'),
-      roughness: 0.65,
-    });
-    const parkaMat = new THREE.MeshStandardMaterial({
-      map: Tex.createParkaWrapTexture(coatHex, '#a64d42'),
-      roughness: 0.78,
-    });
-    const sleeveMat = new THREE.MeshStandardMaterial({ color: coatHex, roughness: 0.8 });
-    const jeansMat = new THREE.MeshStandardMaterial({ map: Tex.createJeansTexture('#1f293a'), roughness: 0.85 });
-    const shoeMat = new THREE.MeshStandardMaterial({ color: 0x20252e, roughness: 0.65 });
-
-    // Local forward = +Z for NPCs (rotate head/torso so front faces +Z!)
-    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.195, 0.56, 14), parkaMat);
-    torso.scale.set(1.15, 1.0, 0.74);
-    torso.rotation.y = Math.PI;
-    torso.position.y = 1.15;
-
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.115, 16, 12), headMat);
-    head.scale.set(0.95, 1.1, 1.02);
-    head.rotation.y = -Math.PI / 2;
-    head.position.y = 1.6;
-
-    const legL = new THREE.Group();
-    legL.position.set(-0.1, 0.86, 0);
-    const lMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.56, 6, 10), jeansMat);
-    lMesh.position.y = -0.36;
-    const lShoe = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.12, 6, 8), shoeMat);
-    lShoe.rotation.x = Math.PI / 2;
-    lShoe.position.set(0, -0.72, 0.04);
-    legL.add(lMesh, lShoe);
-
-    const legR = legL.clone();
-    legR.position.x = 0.1;
-
-    const armL = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.36, 6, 8), sleeveMat);
-    armL.position.set(-0.22, 1.14, 0);
-    const armR = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.34, 6, 8), sleeveMat);
-    armR.position.set(0.22, 1.24, 0.14);
-    armR.rotation.x = -0.82;
-
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.92, 6), new THREE.MeshStandardMaterial({ color: 0xd8e0eb }));
-    shaft.position.set(0.21, 1.74, 0.22);
-    const canopy = new THREE.Mesh(
-      new THREE.ConeGeometry(0.76, 0.26, 12, 1, true),
-      new THREE.MeshStandardMaterial({ color: umbColor, transparent: true, opacity: 0.7, side: THREE.DoubleSide, roughness: 0.2 })
-    );
-    canopy.position.set(0.21, 2.12, 0.22);
-
-    g.add(torso, head, legL, legR, armL, armR, shaft, canopy);
-    g.position.set(x, 0.18, z);
-    scene.add(g);
-
-    pedestrians.push({
-      mesh: g, legL, legR, axis, minV, maxV, dir,
-      speed: 1.45 + Math.random() * 0.45,
-      phase: Math.random() * Math.PI * 2,
-    });
-  }
-
-  spawnUmbrellaWalker(106.2, -30, 'z', -76, 74, 1, '#2d3a4b', 0xd6efff);
-  spawnUmbrellaWalker(-106.2, 35, 'z', -74, 74, -1, '#4b2a33', 0xffe08a);
-  spawnUmbrellaWalker(18, -86.2, 'x', -88, 88, -1, '#2a4239', 0xff9bb0);
-  spawnUmbrellaWalker(-24, 86.2, 'x', -88, 88, 1, '#3b334f', 0x9ce8c9);
-  spawnUmbrellaWalker(130.5, -10, 'z', -72, 72, 1, '#263447', 0xd8e8ff);
-  spawnUmbrellaWalker(-10, -110.5, 'x', -82, 82, 1, '#42362a', 0xfff0b3);
+  // Pedestrians are now managed by js/npcs.js (38 living street, park, track & court NPCs)
 
   function update(dt, elapsedTime, signalState, player) {
     let nearestDistSq = 99999;
