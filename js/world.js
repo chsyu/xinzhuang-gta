@@ -103,27 +103,46 @@ XZ.createWorld = function (scene) {
   baseGround.position.y = -0.05;
   worldGroup.add(baseGround);
 
-  // PBR Wet Asphalt with procedural puddle roughnessMap!
+  // Helper to clone a texture with aspect-correct repeat so bricks/tiles/asphalt never stretch
+  function cloneRepeat(tex, rx, ry) {
+    if (!tex || typeof tex.clone !== 'function') return tex;
+    const t = tex.clone();
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(rx, ry);
+    t.needsUpdate = true;
+    return t;
+  }
+
+  // A. 一般道路 (Deep Charcoal-Black Coarse Asphalt with Tire Wear & Rain Puddle Roughness)
   const roadMaps = Tex.getRoadAsphaltMaps();
-  const asphaltMat = new THREE.MeshStandardMaterial({
-    map: roadMaps.map,
-    roughnessMap: roadMaps.roughnessMap,
-    color: 0x6c7788,
-    roughness: 0.85,
-    metalness: 0.35,
+  const asphaltMatEW = new THREE.MeshStandardMaterial({
+    map: cloneRepeat(roadMaps.map, 46, 3),
+    roughnessMap: cloneRepeat(roadMaps.roughnessMap, 46, 3),
+    color: 0xffffff,
+    roughness: 0.95,
+    metalness: 0.08,
   });
+  const asphaltMatNS = new THREE.MeshStandardMaterial({
+    map: cloneRepeat(roadMaps.map, 3, 42),
+    roughnessMap: cloneRepeat(roadMaps.roughnessMap, 3, 42),
+    color: 0xffffff,
+    roughness: 0.95,
+    metalness: 0.08,
+  });
+  const roadMats = [asphaltMatEW, asphaltMatNS];
 
   const r = cfg.roads;
   [-1, 1].forEach((dir) => {
     const rz = dir < 0 ? r.northZ : r.southZ;
-    const road = new THREE.Mesh(new THREE.PlaneGeometry(380, r.width), asphaltMat);
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(380, r.width), asphaltMatEW);
     road.rotation.x = -Math.PI / 2;
     road.position.set(0, 0.01, rz);
     worldGroup.add(road);
   });
   [-1, 1].forEach((dir) => {
     const rx = dir < 0 ? r.westX : r.eastX;
-    const road = new THREE.Mesh(new THREE.PlaneGeometry(r.width, 340), asphaltMat);
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(r.width, 340), asphaltMatNS);
     road.rotation.x = -Math.PI / 2;
     road.position.set(rx, 0.015, 0);
     worldGroup.add(road);
@@ -234,15 +253,24 @@ XZ.createWorld = function (scene) {
   addCrosswalk(0, r.northZ, false);
   addCrosswalk(0, r.southZ, false);
 
-  // Realistic Interlocking Concrete Paver Sidewalk + Granite Curbs
-  const sidewalkMat = new THREE.MeshStandardMaterial({
-    map: Tex.getSidewalkTexture(),
-    color: 0x8692a3,
-    roughness: 0.34,
-    metalness: 0.16,
-  });
+  // B. 街道人行道 (Warm Sandstone/Terracotta-Grey Interlocking Brick Pavers + BumpMap!)
+  const swMaps = Tex.getSidewalkMaps();
+  function makeSidewalkMat(rx, ry) {
+    return new THREE.MeshStandardMaterial({
+      map: cloneRepeat(swMaps.map, rx, ry),
+      bumpMap: cloneRepeat(swMaps.bumpMap, rx, ry),
+      bumpScale: 0.065,
+      color: 0xdad4cc,
+      roughness: 0.68,
+      metalness: 0.05,
+    });
+  }
+  const sidewalkParkMat = makeSidewalkMat(38, 32);
+  const sidewalkOuterEWMat = makeSidewalkMat(56, 6);
+  const sidewalkOuterNSMat = makeSidewalkMat(6, 52);
+  const sidewalkMats = [sidewalkParkMat, sidewalkOuterEWMat, sidewalkOuterNSMat];
 
-  const parkSidewalk = new THREE.Mesh(new THREE.BoxGeometry(218, 0.16, 178), sidewalkMat);
+  const parkSidewalk = new THREE.Mesh(new THREE.BoxGeometry(218, 0.16, 178), sidewalkParkMat);
   parkSidewalk.position.set(0, 0.08, 0);
   worldGroup.add(parkSidewalk);
 
@@ -260,41 +288,62 @@ XZ.createWorld = function (scene) {
   tactW.position.x = -107.4;
   worldGroup.add(tactN, tactS, tactE, tactW);
 
-  // Lush Textured Wet Park Grass Lawn (陽光草坪與公園草地 — multi-tone blades, NOT flat single color!)
+  // C. 草地 (Rich Matte Emerald Mowed Park Grass Lawn + Blade BumpMap!)
+  const grassMaps = Tex.getParkGrassMaps();
   const parkGrassMat = new THREE.MeshStandardMaterial({
-    map: Tex.getParkGrassTexture(),
-    color: 0x8db898,
-    roughness: 0.82,
-    metalness: 0.04,
+    map: grassMaps.map,
+    bumpMap: grassMaps.bumpMap,
+    bumpScale: 0.1,
+    color: 0xc2dec2,
+    roughness: 0.96,
+    metalness: 0.0,
   });
   const parkGrass = new THREE.Mesh(new THREE.BoxGeometry(202, 0.18, 162), parkGrassMat);
   parkGrass.position.set(0, 0.095, 0);
   worldGroup.add(parkGrass);
 
   [
-    { x: -145, z: 0, w: 36, d: 300 },
-    { x: 145, z: 0, w: 36, d: 300 },
-    { x: 0, z: -125, w: 320, d: 36 },
-    { x: 0, z: 125, w: 320, d: 36 },
+    { x: -145, z: 0, w: 36, d: 300, mat: sidewalkOuterNSMat },
+    { x: 145, z: 0, w: 36, d: 300, mat: sidewalkOuterNSMat },
+    { x: 0, z: -125, w: 320, d: 36, mat: sidewalkOuterEWMat },
+    { x: 0, z: 125, w: 320, d: 36, mat: sidewalkOuterEWMat },
   ].forEach((s) => {
-    const sw = new THREE.Mesh(new THREE.BoxGeometry(s.w, 0.16, s.d), sidewalkMat);
+    const sw = new THREE.Mesh(new THREE.BoxGeometry(s.w, 0.16, s.d), s.mat);
     sw.position.set(s.x, 0.08, s.z);
     worldGroup.add(sw);
   });
 
-  // Park Interior Textured Promenade Boulevards (林蔭大道與環園慢跑道)
+  // D. 公園內部步道與涼亭廣場 (Warm Ochre/Red-Clay & Cream Sandstone Plaza Tiles + BumpMap!)
+  const parkTileMaps = Tex.getParkTileMaps();
+  function makeParkTileMat(rx, ry) {
+    return new THREE.MeshStandardMaterial({
+      map: cloneRepeat(parkTileMaps.map, rx, ry),
+      bumpMap: cloneRepeat(parkTileMaps.bumpMap, rx, ry),
+      bumpScale: 0.055,
+      color: 0xe6dcd2,
+      roughness: 0.58,
+      metalness: 0.08,
+    });
+  }
+  const parkWalkEWMat = makeParkTileMat(42, 2);
+  const parkWalkNSMat = makeParkTileMat(2, 34);
+  const parkPlazaMat = makeParkTileMat(8, 8);
+  const parkPavilionTileMat = makeParkTileMat(3, 3);
+  const parkTileMats = [parkWalkEWMat, parkWalkNSMat, parkPlazaMat, parkPavilionTileMat];
+
+  // Retained weathered stone curb concrete only for tree pits / bleachers / shoreline
   const concreteMat = new THREE.MeshStandardMaterial({
-    map: Tex.getConcreteTexture('#4b5563'),
-    roughness: 0.36,
-    metalness: 0.18,
+    map: Tex.getConcreteTexture('#5c636e'),
+    roughness: 0.72,
+    metalness: 0.06,
   });
   [
-    { x: 0, z: -14, w: 204, d: 6.0 },   // Main E-W 林蔭大道
-    { x: -28, z: 0, w: 5.5, d: 164 },   // West N-S boulevard
-    { x: 32, z: 0, w: 5.5, d: 164 },    // East N-S boulevard
-    { x: 0, z: 32, w: 204, d: 5.2 },    // South cross promenade (above 籃球場 & 國民運動中心)
+    { x: 0, z: -14, w: 204, d: 6.0, mat: parkWalkEWMat },   // Main E-W 林蔭大道
+    { x: -28, z: 0, w: 5.5, d: 164, mat: parkWalkNSMat },   // West N-S boulevard
+    { x: 32, z: 0, w: 5.5, d: 164, mat: parkWalkNSMat },    // East N-S boulevard
+    { x: 0, z: 32, w: 204, d: 5.2, mat: parkWalkEWMat },    // South cross promenade (above 籃球場 & 國民運動中心)
   ].forEach((pp) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(pp.w, pp.d), concreteMat);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(pp.w, pp.d), pp.mat);
     m.rotation.x = -Math.PI / 2;
     m.position.set(pp.x, 0.2, pp.z);
     worldGroup.add(m);
@@ -333,9 +382,9 @@ XZ.createWorld = function (scene) {
     g.position.set(sx, 0.18, sz);
 
     const wallMat = new THREE.MeshStandardMaterial({
-      map: Tex.getConcreteTexture('#3a485e'),
-      roughness: 0.52,
-      metalness: 0.2,
+      map: Tex.getStadiumCladdingTexture(),
+      roughness: 0.48,
+      metalness: 0.18,
     });
     const bowl = new THREE.Mesh(new THREE.CylinderGeometry(27, 29, 13.5, 18), wallMat);
     bowl.position.y = 6.75;
@@ -343,7 +392,7 @@ XZ.createWorld = function (scene) {
 
     const roofRing = new THREE.Mesh(
       new THREE.CylinderGeometry(29.8, 27.5, 2.2, 18),
-      new THREE.MeshStandardMaterial({ map: Tex.getConcreteTexture('#495b75'), roughness: 0.35, metalness: 0.42 })
+      new THREE.MeshStandardMaterial({ map: Tex.getMetalPanelTexture(), roughness: 0.34, metalness: 0.48 })
     );
     roofRing.position.y = 14.3;
     g.add(roofRing);
@@ -558,14 +607,14 @@ XZ.createWorld = function (scene) {
 
     const body = new THREE.Mesh(
       new THREE.BoxGeometry(40, 12.5, 26),
-      new THREE.MeshStandardMaterial({ map: Tex.getConcreteTexture('#354654'), roughness: 0.45, metalness: 0.25 })
+      new THREE.MeshStandardMaterial({ map: Tex.getWoodSlatFacadeTexture(), roughness: 0.62, metalness: 0.06 })
     );
     body.position.y = 6.25;
     g.add(body);
 
     const roof = new THREE.Mesh(
       new THREE.BoxGeometry(44, 1.5, 30),
-      new THREE.MeshStandardMaterial({ map: Tex.getConcreteTexture('#235943'), roughness: 0.48, metalness: 0.2 })
+      new THREE.MeshStandardMaterial({ map: Tex.getConcreteTexture('#2a664b'), roughness: 0.56, metalness: 0.12 })
     );
     roof.position.y = 13.0;
     roof.rotation.z = -0.04;
@@ -651,21 +700,21 @@ XZ.createWorld = function (scene) {
       addWetReflection(bx, bz, 4.8, 4.8, 'rgba(130,195,110,0.34)', 0.32);
     });
 
-    // 中央景觀涼亭 (Center of 陽光草坪 — top surface at Y = 0.56 with low entry step, registered in elevatedPlatforms!)
+    // 中央景觀涼亭 (Warm terracotta-sandstone plaza tile deck + dark cedar roof, registered in elevatedPlatforms!)
     const px = 2, pz = 6;
     const pavStep = new THREE.Mesh(
       new THREE.CylinderGeometry(7.0, 7.3, 0.22, 8),
-      new THREE.MeshStandardMaterial({ map: Tex.getConcreteTexture('#404954'), roughness: 0.55 })
+      new THREE.MeshStandardMaterial({ map: Tex.getConcreteTexture('#58544e'), roughness: 0.68 })
     );
     pavStep.position.set(px, 0.26, pz);
     const pavBase = new THREE.Mesh(
       new THREE.CylinderGeometry(6.2, 6.5, 0.36, 8),
-      new THREE.MeshStandardMaterial({ map: Tex.getConcreteTexture('#4f5a69'), roughness: 0.5 })
+      parkPavilionTileMat
     );
     pavBase.position.set(px, 0.38, pz);
     const pavRoof = new THREE.Mesh(
       new THREE.ConeGeometry(7.4, 2.8, 8),
-      new THREE.MeshStandardMaterial({ map: Tex.getConcreteTexture('#2c4254'), roughness: 0.42 })
+      new THREE.MeshStandardMaterial({ map: Tex.getBarkTexture(), color: 0x5c4230, roughness: 0.58 })
     );
     pavRoof.position.set(px, 6.0, pz);
     worldGroup.add(pavStep, pavBase, pavRoof);
@@ -690,20 +739,20 @@ XZ.createWorld = function (scene) {
     const g = new THREE.Group();
     g.position.set(gx, 0.18, gz);
 
-    const plaza = new THREE.Mesh(new THREE.BoxGeometry(42, 0.32, 38), concreteMat);
+    const plaza = new THREE.Mesh(new THREE.BoxGeometry(42, 0.32, 38), parkPlazaMat);
     plaza.position.y = 0.16;
     g.add(plaza);
 
     const base = new THREE.Mesh(
       new THREE.BoxGeometry(34, 10, 30),
-      new THREE.MeshStandardMaterial({ map: Tex.getConcreteTexture('#364357'), roughness: 0.48, metalness: 0.24 })
+      new THREE.MeshStandardMaterial({ map: Tex.getMetalPanelTexture(), roughness: 0.34, metalness: 0.52 })
     );
     base.position.y = 5.3;
     g.add(base);
 
     const dome = new THREE.Mesh(
       new THREE.SphereGeometry(20, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.46),
-      new THREE.MeshStandardMaterial({ map: Tex.getConcreteTexture('#516680'), roughness: 0.32, metalness: 0.5 })
+      new THREE.MeshStandardMaterial({ map: Tex.getMetalPanelTexture(), color: 0xd6e6f5, roughness: 0.26, metalness: 0.62 })
     );
     dome.scale.set(0.95, 0.52, 0.92);
     dome.position.y = 9.5;
@@ -745,21 +794,21 @@ XZ.createWorld = function (scene) {
     mapBuildings.push({ type: 'rect', x: gx - 17, z: gz - 15, w: 34, h: 30, color: '#274060', label: '新莊體育館' });
   })();
 
-  // ---- 3H. 新莊田徑場 (NE Quadrant — 6-Lane PU Track + Striped Soccer Pitch + Grandstand!) ----
+  // ---- 3H. 新莊田徑場 (NE Quadrant — Vivid Granular Brick-Red PU Track + Striped Soccer Pitch + Grandstand!) ----
+  let trackSurfaceMat = null;
   (function buildTrackField() {
     const tx = 62, tz = -46;
     const g = new THREE.Group();
     g.position.set(tx, 0.22, tz);
 
-    const trackPlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(46, 52),
-      new THREE.MeshStandardMaterial({
-        map: Tex.getTrackFieldTexture(),
-        transparent: true,
-        roughness: 0.28,
-        metalness: 0.18,
-      })
-    );
+    trackSurfaceMat = new THREE.MeshStandardMaterial({
+      map: Tex.getTrackFieldTexture(),
+      color: 0xffffff,
+      transparent: true,
+      roughness: 0.68,
+      metalness: 0.04,
+    });
+    const trackPlane = new THREE.Mesh(new THREE.PlaneGeometry(46, 52), trackSurfaceMat);
     trackPlane.rotation.x = -Math.PI / 2;
     g.add(trackPlane);
 
@@ -859,11 +908,11 @@ XZ.createWorld = function (scene) {
     addWetReflection(lx, lz, 18, 18, 'rgba(255,180,95,0.58)', 0.44);
 
     const gx = 91, gz = 34;
-    const gazeboFloor = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 4.6, 0.35, 6), concreteMat);
+    const gazeboFloor = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 4.6, 0.35, 6), parkPavilionTileMat);
     gazeboFloor.position.set(gx, 0.35, gz);
     const gazeboRoof = new THREE.Mesh(
       new THREE.ConeGeometry(5.4, 2.5, 6),
-      new THREE.MeshStandardMaterial({ map: Tex.getConcreteTexture('#2e4052'), roughness: 0.45 })
+      new THREE.MeshStandardMaterial({ map: Tex.getBarkTexture(), color: 0x543c2c, roughness: 0.56 })
     );
     gazeboRoof.position.set(gx, 5.0, gz);
     worldGroup.add(gazeboFloor, gazeboRoof);
@@ -1050,8 +1099,8 @@ XZ.createWorld = function (scene) {
   ].forEach(([x, z, s]) => addTree(x, z, s));
 
   // ================= 5. DENSE TAIWANESE STREETFRONTS & MULTI-FLOOR SIGNBOARDS =================
-  const pillarMat = new THREE.MeshStandardMaterial({ map: Tex.getConcreteTexture('#4b5666'), roughness: 0.62 });
-  const arcadeCeilingMat = new THREE.MeshStandardMaterial({ map: Tex.getConcreteTexture('#2c3442'), roughness: 0.75 });
+  const pillarMat = new THREE.MeshStandardMaterial({ map: Tex.getTerrazzoPillarTexture(), roughness: 0.62, metalness: 0.05 });
+  const arcadeCeilingMat = new THREE.MeshStandardMaterial({ map: Tex.getConcreteTexture('#3c3a36'), roughness: 0.82 });
 
   const upperTenants = [
     { text: '新莊牙醫診所', bg: '#0c4e6b', fg: '#ffffff', accent: '#7ce8ff' },
@@ -1083,8 +1132,8 @@ XZ.createWorld = function (scene) {
     group.rotation.y = rotY;
 
     const aptTex = Tex.createApartmentFacade(seed, tileColor);
-    const upperMat = new THREE.MeshStandardMaterial({ map: aptTex, roughness: 0.72, metalness: 0.12 });
-    const sideWallMat = new THREE.MeshStandardMaterial({ map: Tex.getConcreteTexture(tileColor), roughness: 0.8 });
+    const upperMat = new THREE.MeshStandardMaterial({ map: aptTex, roughness: 0.68, metalness: 0.08 });
+    const sideWallMat = new THREE.MeshStandardMaterial({ map: Tex.getCeramicTileWallTexture(tileColor), roughness: 0.7, metalness: 0.06 });
     const upperMesh = new THREE.Mesh(
       new THREE.BoxGeometry(width - 0.25, upperH, depth),
       [sideWallMat, sideWallMat, sideWallMat, arcadeCeilingMat, upperMat, upperMat]
@@ -1239,8 +1288,10 @@ XZ.createWorld = function (scene) {
     const g = new THREE.Group();
     g.position.set(cx, 0.16, cz);
     const w = 18, h = 19, d = 18;
-    const aptTex = Tex.createApartmentFacade(Math.abs(cx + cz), '#2a3444');
-    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ map: aptTex, roughness: 0.7 }));
+    const cornerPalette = ['#7d584b', '#847868', '#5c6a63', '#6e635a'];
+    const cTile = cornerPalette[Math.abs(Math.round(cx + cz)) % cornerPalette.length];
+    const aptTex = Tex.createApartmentFacade(Math.abs(cx + cz), cTile);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ map: aptTex, roughness: 0.66, metalness: 0.08 }));
     body.position.y = h / 2;
     g.add(body);
 
@@ -1310,47 +1361,47 @@ XZ.createWorld = function (scene) {
   );
 
   const northShops = [
-    { pos: -84, floors: 6, seed: 41, tileColor: '#2d3440', shop: { name: '萬客什鍋', sub: '石頭火鍋 · 燒酒雞鍋', bg: '#6e1616', fg: '#fff3c4', accent: '#ffba49', vSign: '萬客什鍋', warmLight: true, steam: true, glow: 'rgba(255,120,55,0.75)' } },
-    { pos: -64, floors: 5, seed: 42, tileColor: '#312c2b', shop: { name: '義倆義式廚房', sub: '復興路一段37號 · 義大利麵 燉飯', bg: '#3d281a', fg: '#fff4dc', accent: '#ffbf69', vSign: '義式廚房', warmLight: true, winKind: 'cafe' } },
-    { pos: -44, floors: 6, seed: 43, tileColor: '#2c3442', shop: { name: '路易莎咖啡 LOUISA', sub: '莊園拿鐵 · 免費Wi-Fi', bg: '#211c1a', fg: '#ffffff', accent: '#ff8a24', vSign: '路易莎', warmLight: true, winKind: 'cafe', interact: { id: 'shop_louisa', prompt: '買杯熱莊園黑糖雪點奶茶 (NT$ 60)', cost: 60, itemName: '熱莊園奶茶', warmthDelta: 38, thought: '微甜的熱奶茶暖進胃裡，看著店外濕漉漉的復興路一段與棒球場燈塔。', sfx: 'buy' } } },
-    { pos: -22, floors: 5, seed: 44, tileColor: '#362b26', shop: { name: '珍品餐飲坊 · 鴨肉', sub: '復興路一段97號 · 必比登推薦 薑絲鴨肉湯', bg: '#b81d18', fg: '#fff899', accent: '#ffd54f', vSign: '珍品鴨肉', warmLight: true, steam: true, glow: 'rgba(255,140,60,0.8)', interact: { id: 'shop_zhenpin', prompt: '買碗招牌薑絲鴨肉湯配鴨滷飯 (NT$ 85)', cost: 85, itemName: '薑絲鴨肉湯', warmthDelta: 52, thought: '棒球場正對面的必比登鴨肉名店！清甜的熱湯帶著老薑辛香，寒流夜裡一口下去全身都舒暢了。', sfx: 'buy' } } },
-    { pos: 2, floors: 6, seed: 45, tileColor: '#293240', shop: { name: '五十嵐 50嵐', sub: '波霸奶茶 · 熱紅茶拿鐵', bg: '#f2c318', fg: '#0c3b7a', accent: '#0c3b7a', vSign: '五十嵐', warmLight: false, winKind: 'cafe', glow: 'rgba(255,215,75,0.72)' } },
-    { pos: 28, floors: 5, seed: 46, tileColor: '#3a2b25', shop: { name: '霸味薑母鴨', sub: '炭燒陶鍋 · 寒流必吃老薑麻油', bg: '#a81414', fg: '#fff7ad', accent: '#ffd54f', vSign: '薑母鴨', warmLight: true, steam: true, glow: 'rgba(255,105,40,0.85)', interact: { id: 'shop_ginger', prompt: '在薑母鴨店口打包一份暖身薑母湯 (NT$ 80)', cost: 80, itemName: '炭燒薑母湯', warmthDelta: 56, thought: '紅紅的炭火與老薑麻油香在雨夜裡飄出三條街！提著一袋滾燙的薑母鴨湯，整個寒流都不算什麼了。', sfx: 'buy' } } },
-    { pos: 54, floors: 6, seed: 47, tileColor: '#2d3442', shop: { name: '狂一鍋 · 台式火鍋', sub: '復興路一段1號 · 爆炒石頭鍋', bg: '#8c1414', fg: '#ffffff', accent: '#ffba42', vSign: '狂一鍋', warmLight: true, steam: true, glow: 'rgba(255,115,65,0.75)' } },
-    { pos: 80, floors: 5, seed: 48, tileColor: '#2b3340', shop: { name: '台灣彩券 · 運彩', sub: '大樂透 · 威力彩 · 刮刮樂', bg: '#d49b0d', fg: '#a10d0d', accent: '#ffffff', vSign: '台灣彩券', warmLight: true, winKind: 'convenience' } },
+    { pos: -84, floors: 6, seed: 41, tileColor: '#785046', shop: { name: '萬客什鍋', sub: '石頭火鍋 · 燒酒雞鍋', bg: '#6e1616', fg: '#fff3c4', accent: '#ffba49', vSign: '萬客什鍋', warmLight: true, steam: true, glow: 'rgba(255,120,55,0.75)' } },
+    { pos: -64, floors: 5, seed: 42, tileColor: '#877a68', shop: { name: '義倆義式廚房', sub: '復興路一段37號 · 義大利麵 燉飯', bg: '#3d281a', fg: '#fff4dc', accent: '#ffbf69', vSign: '義式廚房', warmLight: true, winKind: 'cafe' } },
+    { pos: -44, floors: 6, seed: 43, tileColor: '#566473', shop: { name: '路易莎咖啡 LOUISA', sub: '莊園拿鐵 · 免費Wi-Fi', bg: '#211c1a', fg: '#ffffff', accent: '#ff8a24', vSign: '路易莎', warmLight: true, winKind: 'cafe', interact: { id: 'shop_louisa', prompt: '買杯熱莊園黑糖雪點奶茶 (NT$ 60)', cost: 60, itemName: '熱莊園奶茶', warmthDelta: 38, thought: '微甜的熱奶茶暖進胃裡，看著店外濕漉漉的復興路一段與棒球場燈塔。', sfx: 'buy' } } },
+    { pos: -22, floors: 5, seed: 44, tileColor: '#825746', shop: { name: '珍品餐飲坊 · 鴨肉', sub: '復興路一段97號 · 必比登推薦 薑絲鴨肉湯', bg: '#b81d18', fg: '#fff899', accent: '#ffd54f', vSign: '珍品鴨肉', warmLight: true, steam: true, glow: 'rgba(255,140,60,0.8)', interact: { id: 'shop_zhenpin', prompt: '買碗招牌薑絲鴨肉湯配鴨滷飯 (NT$ 85)', cost: 85, itemName: '薑絲鴨肉湯', warmthDelta: 52, thought: '棒球場正對面的必比登鴨肉名店！清甜的熱湯帶著老薑辛香，寒流夜裡一口下去全身都舒暢了。', sfx: 'buy' } } },
+    { pos: 2, floors: 6, seed: 45, tileColor: '#596b64', shop: { name: '五十嵐 50嵐', sub: '波霸奶茶 · 熱紅茶拿鐵', bg: '#f2c318', fg: '#0c3b7a', accent: '#0c3b7a', vSign: '五十嵐', warmLight: false, winKind: 'cafe', glow: 'rgba(255,215,75,0.72)' } },
+    { pos: 28, floors: 5, seed: 46, tileColor: '#7a4b3f', shop: { name: '霸味薑母鴨', sub: '炭燒陶鍋 · 寒流必吃老薑麻油', bg: '#a81414', fg: '#fff7ad', accent: '#ffd54f', vSign: '薑母鴨', warmLight: true, steam: true, glow: 'rgba(255,105,40,0.85)', interact: { id: 'shop_ginger', prompt: '在薑母鴨店口打包一份暖身薑母湯 (NT$ 80)', cost: 80, itemName: '炭燒薑母湯', warmthDelta: 56, thought: '紅紅的炭火與老薑麻油香在雨夜裡飄出三條街！提著一袋滾燙的薑母鴨湯，整個寒流都不算什麼了。', sfx: 'buy' } } },
+    { pos: 54, floors: 6, seed: 47, tileColor: '#7a7165', shop: { name: '狂一鍋 · 台式火鍋', sub: '復興路一段1號 · 爆炒石頭鍋', bg: '#8c1414', fg: '#ffffff', accent: '#ffba42', vSign: '狂一鍋', warmLight: true, steam: true, glow: 'rgba(255,115,65,0.75)' } },
+    { pos: 80, floors: 5, seed: 48, tileColor: '#5b6673', shop: { name: '台灣彩券 · 運彩', sub: '大樂透 · 威力彩 · 刮刮樂', bg: '#d49b0d', fg: '#a10d0d', accent: '#ffffff', vSign: '台灣彩券', warmLight: true, winKind: 'convenience' } },
   ];
   northShops.forEach((b) => buildTaiwanShopBuilding(Object.assign({ side: 'N', width: 20 }, b)));
 
   const eastShops = [
-    { pos: -78, floors: 6, seed: 11, tileColor: '#2d3542', shop: { name: '康是美 COSMED', sub: '藥妝 · 醫美保養', bg: '#e86f1c', fg: '#ffffff', accent: '#fff4d4', vSign: '康是美', warmLight: false, winKind: 'convenience', glow: 'rgba(255,150,70,0.7)' } },
-    { pos: -58, floors: 5, seed: 12, tileColor: '#312b29', shop: { name: '順發機車行', sub: 'SYM · KYMCO 道路救援 換機油', bg: '#162d54', fg: '#ffffff', accent: '#ffba42', vSign: '機車行', warmLight: false, winKind: 'convenience' } },
-    { pos: -38, floors: 6, seed: 13, tileColor: '#2b3440', shop: { name: '新莊茶坊 · 手搖飲', sub: '手作黑糖薑母茶 · 桂圓紅棗', bg: '#452b12', fg: '#ffe9b8', accent: '#ffae42', vSign: '熱薑茶', warmLight: true, steam: true, winKind: 'cafe', interact: { id: 'shop_tea', prompt: '買杯熱黑糖薑母茶 (NT$ 55)', cost: 55, itemName: '熱黑糖薑母茶', warmthDelta: 38, thought: '微辣的老薑混著黑糖香滑進喉嚨，雙手瞬間暖了起來。', sfx: 'buy' } } },
-    { pos: -18, floors: 5, seed: 14, tileColor: '#382c2b', shop: { name: '忠將蔥蔬餅', sub: '中華路一段182號 · 美秀市場口人氣小吃', bg: '#c92a1d', fg: '#fff599', accent: '#ffd54f', vSign: '蔥蔬餅', warmLight: true, steam: true, glow: 'rgba(255,125,55,0.78)', interact: { id: 'shop_pancake', prompt: '買份剛起鍋的爆量高麗菜蔥蔬餅 (NT$ 50)', cost: 50, itemName: '酥脆蔥蔬餅', warmthDelta: 42, thought: '美秀市場口這攤總是排隊！滿滿高麗菜加蛋煎得金黃酥脆，在雨夜咬下一口太滿足了。', sfx: 'buy' } } },
-    { pos: 4, floors: 6, seed: 15, tileColor: '#2d3440', shop: { name: '阿亮鹹酥雞 · 滷味', sub: '九層塔現炸 · 寒流宵夜首選', bg: '#8a1616', fg: '#fff5b8', accent: '#ffcf48', vSign: '鹹酥雞', warmLight: true, steam: true, glow: 'rgba(255,110,60,0.75)', interact: { id: 'shop_fried', prompt: '買份熱呼呼鹽酥雞+甜不辣 (NT$ 85)', cost: 85, itemName: '現炸鹽酥雞', warmthDelta: 44, thought: '牛皮紙袋透出滾燙的溫度與胡椒九層塔香氣，在中華路騎樓下偷吃一塊甜不辣太罪惡了。', sfx: 'buy' } } },
-    { pos: 26, floors: 6, seed: 16, tileColor: '#2c3542', shop: { name: '全家 FamilyMart', sub: '中華運動公園店', style: 'family', vSign: '全家', bg: '#ffffff', fg: '#006eb8', accent: '#00a650', warmLight: false, winKind: 'convenience', glow: 'rgba(110,220,255,0.72)' } },
-    { pos: 48, floors: 5, seed: 17, tileColor: '#312c2c', shop: { name: '八方雲集', sub: '鍋貼 · 水餃 · 酸辣湯 玉米濃湯', bg: '#b81f1f', fg: '#ffffff', accent: '#ffe073', vSign: '八方雲集', warmLight: true, steam: true } },
-    { pos: 70, floors: 6, seed: 18, tileColor: '#28323e', shop: { name: '星巴克 STARBUCKS', sub: '中華路門市 · 往捷運新莊站', bg: '#006341', fg: '#ffffff', accent: '#a8f0cf', vSign: '星巴克', warmLight: true, winKind: 'cafe', glow: 'rgba(85,220,155,0.68)' } },
+    { pos: -78, floors: 6, seed: 11, tileColor: '#827666', shop: { name: '康是美 COSMED', sub: '藥妝 · 醫美保養', bg: '#e86f1c', fg: '#ffffff', accent: '#fff4d4', vSign: '康是美', warmLight: false, winKind: 'convenience', glow: 'rgba(255,150,70,0.7)' } },
+    { pos: -58, floors: 5, seed: 12, tileColor: '#754e42', shop: { name: '順發機車行', sub: 'SYM · KYMCO 道路救援 換機油', bg: '#162d54', fg: '#ffffff', accent: '#ffba42', vSign: '機車行', warmLight: false, winKind: 'convenience' } },
+    { pos: -38, floors: 6, seed: 13, tileColor: '#5b6a64', shop: { name: '新莊茶坊 · 手搖飲', sub: '手作黑糖薑母茶 · 桂圓紅棗', bg: '#452b12', fg: '#ffe9b8', accent: '#ffae42', vSign: '熱薑茶', warmLight: true, steam: true, winKind: 'cafe', interact: { id: 'shop_tea', prompt: '買杯熱黑糖薑母茶 (NT$ 55)', cost: 55, itemName: '熱黑糖薑母茶', warmthDelta: 38, thought: '微辣的老薑混著黑糖香滑進喉嚨，雙手瞬間暖了起來。', sfx: 'buy' } } },
+    { pos: -18, floors: 5, seed: 14, tileColor: '#825548', shop: { name: '忠將蔥蔬餅', sub: '中華路一段182號 · 美秀市場口人氣小吃', bg: '#c92a1d', fg: '#fff599', accent: '#ffd54f', vSign: '蔥蔬餅', warmLight: true, steam: true, glow: 'rgba(255,125,55,0.78)', interact: { id: 'shop_pancake', prompt: '買份剛起鍋的爆量高麗菜蔥蔬餅 (NT$ 50)', cost: 50, itemName: '酥脆蔥蔬餅', warmthDelta: 42, thought: '美秀市場口這攤總是排隊！滿滿高麗菜加蛋煎得金黃酥脆，在雨夜咬下一口太滿足了。', sfx: 'buy' } } },
+    { pos: 4, floors: 6, seed: 15, tileColor: '#786e63', shop: { name: '阿亮鹹酥雞 · 滷味', sub: '九層塔現炸 · 寒流宵夜首選', bg: '#8a1616', fg: '#fff5b8', accent: '#ffcf48', vSign: '鹹酥雞', warmLight: true, steam: true, glow: 'rgba(255,110,60,0.75)', interact: { id: 'shop_fried', prompt: '買份熱呼呼鹽酥雞+甜不辣 (NT$ 85)', cost: 85, itemName: '現炸鹽酥雞', warmthDelta: 44, thought: '牛皮紙袋透出滾燙的溫度與胡椒九層塔香氣，在中華路騎樓下偷吃一塊甜不辣太罪惡了。', sfx: 'buy' } } },
+    { pos: 26, floors: 6, seed: 16, tileColor: '#566475', shop: { name: '全家 FamilyMart', sub: '中華運動公園店', style: 'family', vSign: '全家', bg: '#ffffff', fg: '#006eb8', accent: '#00a650', warmLight: false, winKind: 'convenience', glow: 'rgba(110,220,255,0.72)' } },
+    { pos: 48, floors: 5, seed: 17, tileColor: '#7d5246', shop: { name: '八方雲集', sub: '鍋貼 · 水餃 · 酸辣湯 玉米濃湯', bg: '#b81f1f', fg: '#ffffff', accent: '#ffe073', vSign: '八方雲集', warmLight: true, steam: true } },
+    { pos: 70, floors: 6, seed: 18, tileColor: '#877c6b', shop: { name: '星巴克 STARBUCKS', sub: '中華路門市 · 往捷運新莊站', bg: '#006341', fg: '#ffffff', accent: '#a8f0cf', vSign: '星巴克', warmLight: true, winKind: 'cafe', glow: 'rgba(85,220,155,0.68)' } },
   ];
   eastShops.forEach((b) => buildTaiwanShopBuilding(Object.assign({ side: 'E', width: 20 }, b)));
 
   const southShops = [
-    { pos: -80, floors: 5, seed: 21, tileColor: '#2e3440', shop: { name: '公園口大腸麵線', sub: '脆皮臭豆腐 · 蚵仔麵線', bg: '#781d14', fg: '#fff4cc', accent: '#ffba49', vSign: '臭豆腐', warmLight: true, steam: true } },
-    { pos: -56, floors: 6, seed: 22, tileColor: '#332d2b', shop: { name: '福隆一嘉便當', sub: '公園路49號 · 招牌腿庫 雞腿飯', bg: '#b53714', fg: '#fff6cc', accent: '#ffd54f', vSign: '福隆便當', warmLight: true, steam: true } },
-    { pos: -22, floors: 5, seed: 23, tileColor: '#2f3542', shop: { name: '永和豆漿大王', sub: '24H 宵夜 · 熱豆漿 燒餅油條 蛋餅', bg: '#a81818', fg: '#ffffff', accent: '#ffe169', vSign: '永和豆漿', warmLight: true, steam: true, glow: 'rgba(255,140,80,0.75)', interact: { id: 'shop_soy', prompt: '買杯熱豆漿配起司蛋餅 (NT$ 60)', cost: 60, itemName: '滾燙熱豆漿', warmthDelta: 45, thought: '阿姨熟練地舀起冒煙的熱豆漿，寒流夜裡這杯濃郁的焦香味比什麼都療癒。', sfx: 'buy' } } },
-    { pos: 4, floors: 6, seed: 24, tileColor: '#2b3642', shop: { name: '美廉社 Simple Mart', sub: '公園路門市 · 巷口好鄰居', bg: '#103c78', fg: '#ffffff', accent: '#ffcf33', vSign: '美廉社', warmLight: false, winKind: 'convenience' } },
-    { pos: 30, floors: 5, seed: 25, tileColor: '#312c2c', shop: { name: '老張紅燒牛肉麵', sub: '24小時營業 · 酸菜免費', bg: '#6e1414', fg: '#ffeed2', accent: '#ff9e44', vSign: '牛肉麵', warmLight: true, steam: true } },
-    { pos: 56, floors: 5, seed: 26, tileColor: '#293440', shop: { name: '暖烘 24H 自助洗衣', sub: '高溫烘乾 · 免費Wi-Fi', bg: '#134263', fg: '#ffffff', accent: '#7ce8ff', vSign: '自助洗衣', warmLight: true, winKind: 'laundry', glow: 'rgba(255,215,140,0.75)', interact: { id: 'shop_laundry', prompt: '在自助洗衣店烘衣機前吹暖風烘乾外套', cost: 0, warmthDelta: 28, drynessDelta: 40, thought: '暖烘烘的衣物柔軟精味道撲面而來，看著滾筒裡翻滾的衣服，身上的濕氣一下子散了大半。', sfx: 'warm' } } },
-    { pos: 82, floors: 5, seed: 27, tileColor: '#272f3b', shop: { name: '康健大藥局', sub: '健保處方 · 口罩 暖暖包', bg: '#0c4f37', fg: '#ffffff', accent: '#70ffb5', vSign: '大藥局', warmLight: false, winKind: 'convenience' } },
+    { pos: -80, floors: 5, seed: 21, tileColor: '#7a5244', shop: { name: '公園口大腸麵線', sub: '脆皮臭豆腐 · 蚵仔麵線', bg: '#781d14', fg: '#fff4cc', accent: '#ffba49', vSign: '臭豆腐', warmLight: true, steam: true } },
+    { pos: -56, floors: 6, seed: 22, tileColor: '#857868', shop: { name: '福隆一嘉便當', sub: '公園路49號 · 招牌腿庫 雞腿飯', bg: '#b53714', fg: '#fff6cc', accent: '#ffd54f', vSign: '福隆便當', warmLight: true, steam: true } },
+    { pos: -22, floors: 5, seed: 23, tileColor: '#5c6975', shop: { name: '永和豆漿大王', sub: '24H 宵夜 · 熱豆漿 燒餅油條 蛋餅', bg: '#a81818', fg: '#ffffff', accent: '#ffe169', vSign: '永和豆漿', warmLight: true, steam: true, glow: 'rgba(255,140,80,0.75)', interact: { id: 'shop_soy', prompt: '買杯熱豆漿配起司蛋餅 (NT$ 60)', cost: 60, itemName: '滾燙熱豆漿', warmthDelta: 45, thought: '阿姨熟練地舀起冒煙的熱豆漿，寒流夜裡這杯濃郁的焦香味比什麼都療癒。', sfx: 'buy' } } },
+    { pos: 4, floors: 6, seed: 24, tileColor: '#586961', shop: { name: '美廉社 Simple Mart', sub: '公園路門市 · 巷口好鄰居', bg: '#103c78', fg: '#ffffff', accent: '#ffcf33', vSign: '美廉社', warmLight: false, winKind: 'convenience' } },
+    { pos: 30, floors: 5, seed: 25, tileColor: '#805145', shop: { name: '老張紅燒牛肉麵', sub: '24小時營業 · 酸菜免費', bg: '#6e1414', fg: '#ffeed2', accent: '#ff9e44', vSign: '牛肉麵', warmLight: true, steam: true } },
+    { pos: 56, floors: 5, seed: 26, tileColor: '#7c7266', shop: { name: '暖烘 24H 自助洗衣', sub: '高溫烘乾 · 免費Wi-Fi', bg: '#134263', fg: '#ffffff', accent: '#7ce8ff', vSign: '自助洗衣', warmLight: true, winKind: 'laundry', glow: 'rgba(255,215,140,0.75)', interact: { id: 'shop_laundry', prompt: '在自助洗衣店烘衣機前吹暖風烘乾外套', cost: 0, warmthDelta: 28, drynessDelta: 40, thought: '暖烘烘的衣物柔軟精味道撲面而來，看著滾筒裡翻滾的衣服，身上的濕氣一下子散了大半。', sfx: 'warm' } } },
+    { pos: 82, floors: 5, seed: 27, tileColor: '#556170', shop: { name: '康健大藥局', sub: '健保處方 · 口罩 暖暖包', bg: '#0c4f37', fg: '#ffffff', accent: '#70ffb5', vSign: '大藥局', warmLight: false, winKind: 'convenience' } },
   ];
   southShops.forEach((b) => buildTaiwanShopBuilding(Object.assign({ side: 'S', width: 20 }, b)));
 
   const westShops = [
-    { pos: -72, floors: 5, seed: 31, tileColor: '#2a303b', shop: { name: '球場口切仔麵', sub: '黑白切 · 燙青菜 · 貢丸湯', bg: '#731919', fg: '#ffffff', accent: '#ffba52', vSign: '切仔麵', warmLight: true, steam: true } },
-    { pos: -48, floors: 5, seed: 32, tileColor: '#2f2d2c', shop: { name: '和興古早味豆花', sub: '熱薑汁豆花 · 紅豆湯圓 燒仙草', bg: '#692f10', fg: '#fff1d1', accent: '#ffb74d', vSign: '熱豆花', warmLight: true, steam: true, interact: { id: 'shop_douhua', prompt: '來碗熱薑汁花生豆花 (NT$ 50)', cost: 50, itemName: '薑汁熱豆花', warmthDelta: 42, thought: '綿密的豆花浸在辛香微甜的薑汁裡，配著和興街安靜的雨聲，整個人都慢下來了。', sfx: 'buy' } } },
-    { pos: -22, floors: 5, seed: 33, tileColor: '#2b3540', shop: { name: '7-ELEVEN', sub: '和興球場門市', style: '711', vSign: '7-11', bg: '#ffffff', fg: '#006e48', accent: '#f58220', warmLight: false, winKind: 'convenience' } },
-    { pos: 8, floors: 4, seed: 34, tileColor: '#2b323d', shop: { name: '早安美芝城', sub: '已打烊 · 明早 05:30 營業', bg: '#a32c1f', fg: '#fff2cc', accent: '#ffcf48', vSign: '早餐店', open: false } },
-    { pos: 34, floors: 5, seed: 35, tileColor: '#302b2a', shop: { name: '北風深夜拉麵', sub: '濃厚豚骨 · 辛味噌', bg: '#1e212b', fg: '#fff4e0', accent: '#ff7043', vSign: '深夜拉麵', warmLight: true, steam: true, interact: { id: 'shop_ramen', prompt: '買碗外帶熱湯辛味噌拉麵 (NT$ 95)', cost: 95, itemName: '熱辛味噌湯', warmthDelta: 50, thought: '拉開木門的瞬間滿屋子豚骨熱氣湧出來，喝一口微辣的湯頭，從頭暖到腳底。', sfx: 'buy' } } },
-    { pos: 60, floors: 5, seed: 36, tileColor: '#28313d', shop: { name: '新莊剪髮 $100', sub: '快速剪髮 · 體育館對面', bg: '#163563', fg: '#ffffff', accent: '#58c9ff', vSign: '百元剪髮', warmLight: false, winKind: 'convenience' } },
+    { pos: -72, floors: 5, seed: 31, tileColor: '#7a5144', shop: { name: '球場口切仔麵', sub: '黑白切 · 燙青菜 · 貢丸湯', bg: '#731919', fg: '#ffffff', accent: '#ffba52', vSign: '切仔麵', warmLight: true, steam: true } },
+    { pos: -48, floors: 5, seed: 32, tileColor: '#857867', shop: { name: '和興古早味豆花', sub: '熱薑汁豆花 · 紅豆湯圓 燒仙草', bg: '#692f10', fg: '#fff1d1', accent: '#ffb74d', vSign: '熱豆花', warmLight: true, steam: true, interact: { id: 'shop_douhua', prompt: '來碗熱薑汁花生豆花 (NT$ 50)', cost: 50, itemName: '薑汁熱豆花', warmthDelta: 42, thought: '綿密的豆花浸在辛香微甜的薑汁裡，配著和興街安靜的雨聲，整個人都慢下來了。', sfx: 'buy' } } },
+    { pos: -22, floors: 5, seed: 33, tileColor: '#566573', shop: { name: '7-ELEVEN', sub: '和興球場門市', style: '711', vSign: '7-11', bg: '#ffffff', fg: '#006e48', accent: '#f58220', warmLight: false, winKind: 'convenience' } },
+    { pos: 8, floors: 4, seed: 34, tileColor: '#756c62', shop: { name: '早安美芝城', sub: '已打烊 · 明早 05:30 營業', bg: '#a32c1f', fg: '#fff2cc', accent: '#ffcf48', vSign: '早餐店', open: false } },
+    { pos: 34, floors: 5, seed: 35, tileColor: '#825548', shop: { name: '北風深夜拉麵', sub: '濃厚豚骨 · 辛味噌', bg: '#1e212b', fg: '#fff4e0', accent: '#ff7043', vSign: '深夜拉麵', warmLight: true, steam: true, interact: { id: 'shop_ramen', prompt: '買碗外帶熱湯辛味噌拉麵 (NT$ 95)', cost: 95, itemName: '熱辛味噌湯', warmthDelta: 50, thought: '拉開木門的瞬間滿屋子豚骨熱氣湧出來，喝一口微辣的湯頭，從頭暖到腳底。', sfx: 'buy' } } },
+    { pos: 60, floors: 5, seed: 36, tileColor: '#596b63', shop: { name: '新莊剪髮 $100', sub: '快速剪髮 · 體育館對面', bg: '#163563', fg: '#ffffff', accent: '#58c9ff', vSign: '百元剪髮', warmLight: false, winKind: 'convenience' } },
   ];
   westShops.forEach((b) => buildTaiwanShopBuilding(Object.assign({ side: 'W', width: 20 }, b)));
 
@@ -1700,7 +1751,7 @@ XZ.createWorld = function (scene) {
   }
 
   // Dynamically adapt trees, standing rain puddles, wet reflections, and 3D accumulating snow!
-  const grassNormalCol = new THREE.Color(0x8db898);
+  const grassNormalCol = new THREE.Color(0xc2dec2);
   const grassSnowCol = new THREE.Color(0xdbe6f2);
   const leafNormalCol1 = new THREE.Color(0x163826);
   const leafNormalCol2 = new THREE.Color(0x204d34);
@@ -1742,10 +1793,24 @@ XZ.createWorld = function (scene) {
       }
     }
 
-    // 3) Road wetness sheen & neon reflection intensity
+    // 3) Distinct per-surface wetness response (asphalt -> dark glossy mirror; brick/tile -> damp sheen; PU track -> wet rubber; grass stays matte!)
     const wetFactor = Math.min(1, puddleLevel * 1.15 + snow * 0.25);
-    asphaltMat.roughness = 0.96 - wetFactor * 0.52;
-    asphaltMat.metalness = 0.06 + wetFactor * 0.42;
+    for (let i = 0; i < roadMats.length; i++) {
+      roadMats[i].roughness = 0.95 - wetFactor * 0.54;
+      roadMats[i].metalness = 0.08 + wetFactor * 0.42;
+    }
+    for (let i = 0; i < sidewalkMats.length; i++) {
+      sidewalkMats[i].roughness = 0.72 - wetFactor * 0.36;
+      sidewalkMats[i].metalness = 0.04 + wetFactor * 0.18;
+    }
+    for (let i = 0; i < parkTileMats.length; i++) {
+      parkTileMats[i].roughness = 0.62 - wetFactor * 0.34;
+      parkTileMats[i].metalness = 0.06 + wetFactor * 0.2;
+    }
+    if (trackSurfaceMat) {
+      trackSurfaceMat.roughness = 0.68 - wetFactor * 0.34;
+      trackSurfaceMat.metalness = 0.04 + wetFactor * 0.16;
+    }
     const reflMul = 0.18 + wetFactor * 1.05;
     for (let i = 0; i < wetReflectors.length; i++) {
       const wr = wetReflectors[i];

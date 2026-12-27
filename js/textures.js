@@ -429,54 +429,59 @@ XZ.Textures = (function () {
     return cache.backpack;
   }
 
-  // ================= 2. REALISTIC GROUND, PAVING, GRASS & CONCRETE PBR TEXTURES =================
+  // ================= 2. DISTINCT SURFACE PBR TEXTURES (ROAD / SIDEWALK / PARK TILE / GRASS / WALLS) =================
 
-  // Wet Asphalt diffuse + puddle roughnessMap (so puddles actually glint differently from damp tarmac!)
+  // A. 一般道路 (Asphalt Road): Deep charcoal-black coarse tarmac + tire wear + puddle roughnessMap + bumpMap
   function getRoadAsphaltMaps() {
     if (cache.roadMaps) return cache.roadMaps;
     const cDiff = makeCanvas(512, 512);
     const ctxD = cDiff.getContext('2d');
-    ctxD.fillStyle = '#191f28';
+    ctxD.fillStyle = '#14161a';
     ctxD.fillRect(0, 0, 512, 512);
 
-    // Fine stone aggregate
-    for (let i = 0; i < 14000; i++) {
+    // Subtle darker tire wear bands
+    ctxD.fillStyle = 'rgba(0,0,0,0.22)';
+    ctxD.fillRect(90, 0, 72, 512);
+    ctxD.fillRect(350, 0, 72, 512);
+
+    // Fine speckled mineral aggregate
+    for (let i = 0; i < 16000; i++) {
       const x = (i * 131 + Math.floor(i / 512) * 17) % 512;
       const y = (i * 257 + Math.floor(i / 256) * 43) % 512;
-      const v = 18 + ((i * 29) % 30);
-      ctxD.fillStyle = `rgb(${v},${v + 3},${v + 8})`;
+      const v = 16 + ((i * 29) % 28);
+      ctxD.fillStyle = `rgb(${v},${v + 1},${v + 3})`;
       ctxD.fillRect(x, y, 2, 2);
     }
 
-    // Subtle tar repair cracks
-    ctxD.strokeStyle = 'rgba(8, 10, 14, 0.65)';
-    ctxD.lineWidth = 2;
+    // Tar repair seams
+    ctxD.strokeStyle = 'rgba(4, 5, 7, 0.8)';
+    ctxD.lineWidth = 2.5;
     for (let k = 0; k < 5; k++) {
       ctxD.beginPath();
       let cx = (k * 107) % 512;
       let cy = (k * 173) % 512;
       ctxD.moveTo(cx, cy);
       for (let s = 0; s < 6; s++) {
-        cx += ((s * 37 + k * 23) % 50) - 20;
-        cy += 22 + ((s * 19) % 28);
+        cx += ((s * 37 + k * 23) % 48) - 20;
+        cy += 24 + ((s * 19) % 26);
         ctxD.lineTo(cx, cy);
       }
       ctxD.stroke();
     }
 
-    // Roughness map: darker = mirror-smooth wet puddle, lighter = damp rough asphalt
+    // Roughness map (glossy puddles vs coarse asphalt)
     const cRough = makeCanvas(512, 512);
     const ctxR = cRough.getContext('2d');
-    ctxR.fillStyle = '#707070'; // damp asphalt baseline
+    ctxR.fillStyle = '#888888';
     ctxR.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 18; i++) {
       const px = ((i * 137 + 40) % 460) + 26;
       const py = ((i * 211 + 60) % 460) + 26;
       const pr = 36 + ((i * 29) % 58);
       const g = ctxR.createRadialGradient(px, py, 6, px, py, pr);
-      g.addColorStop(0, '#0d0d0d'); // glossy puddle!
-      g.addColorStop(0.65, '#242424');
-      g.addColorStop(1, 'rgba(112,112,112,0)');
+      g.addColorStop(0, '#0a0a0a');
+      g.addColorStop(0.65, '#222222');
+      g.addColorStop(1, 'rgba(136,136,136,0)');
       ctxR.fillStyle = g;
       ctxR.fillRect(px - pr, py - pr, pr * 2, pr * 2);
     }
@@ -488,16 +493,28 @@ XZ.Textures = (function () {
     return cache.roadMaps;
   }
 
-  // Authentic Taiwanese Sidewalk Interlocking Pavers (人行道連鎖磚 + 磚縫 + 濕氣色差)
-  function getSidewalkTexture() {
-    if (cache.sidewalk2) return cache.sidewalk2;
-    const c = makeCanvas(512, 512);
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#252b34';
+  // B. 街道人行道 (Taiwanese Street Sidewalk): Warm sandstone/terracotta-grey interlocking brick pavers + bumpMap!
+  function getSidewalkMaps() {
+    if (cache.sidewalkMaps) return cache.sidewalkMaps;
+    const cDiff = makeCanvas(512, 512);
+    const ctx = cDiff.getContext('2d');
+    const cBump = makeCanvas(512, 512);
+    const ctxB = cBump.getContext('2d');
+
+    // Deep dark mortar joints
+    ctx.fillStyle = '#2d2b2a';
     ctx.fillRect(0, 0, 512, 512);
+    ctxB.fillStyle = '#181818';
+    ctxB.fillRect(0, 0, 512, 512);
 
     const bw = 64;
     const bh = 32;
+    const brickPalette = [
+      [126, 118, 108], // warm sandstone grey
+      [136, 124, 112], // light beige paver
+      [114, 106, 98],  // medium taupe paver
+      [142, 108, 96],  // subtle Taiwanese terracotta accent brick
+    ];
     for (let row = 0; row < 16; row++) {
       const offset = (row % 2) * (bw / 2);
       for (let col = -1; col <= 8; col++) {
@@ -505,31 +522,69 @@ XZ.Textures = (function () {
         const by = row * bh;
         const hash = Math.sin(row * 19.3 + col * 47.7) * 10000;
         const r = hash - Math.floor(hash);
-        // Subtle warm-grey Taiwanese concrete brick tones
-        const base = 56 + Math.floor(r * 22);
-        const warm = r > 0.72 ? 6 : 0;
-        ctx.fillStyle = `rgb(${base + warm}, ${base + 3}, ${base + 7})`;
-        ctx.fillRect(bx + 2, by + 2, bw - 4, bh - 4);
+        const pal = brickPalette[Math.floor(r * brickPalette.length)];
+        const jitter = Math.floor((r - 0.5) * 14);
+        ctx.fillStyle = `rgb(${pal[0] + jitter}, ${pal[1] + jitter}, ${pal[2] + jitter})`;
+        ctx.fillRect(bx + 3, by + 3, bw - 6, bh - 6);
+        // Subtle bevel highlight
+        ctx.fillStyle = 'rgba(255,250,242,0.12)';
+        ctx.fillRect(bx + 3, by + 3, bw - 6, 3);
+        ctx.fillStyle = 'rgba(0,0,0,0.15)';
+        ctx.fillRect(bx + 3, by + bh - 6, bw - 6, 3);
 
-        // Micro stone speckles on each brick
-        ctx.fillStyle = 'rgba(255,255,255,0.05)';
-        ctx.fillRect(bx + 4, by + 4, bw - 8, 3);
+        // Bump map raised brick face
+        ctxB.fillStyle = '#dcdcdc';
+        ctxB.fillRect(bx + 3, by + 3, bw - 6, bh - 6);
       }
     }
 
-    // Damp rain patch variation
-    for (let i = 0; i < 6; i++) {
-      const gx = ((i * 97) % 440) + 36;
-      const gy = ((i * 151) % 440) + 36;
-      const g = ctx.createRadialGradient(gx, gy, 10, gx, gy, 88);
-      g.addColorStop(0, 'rgba(10, 14, 20, 0.32)');
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, 512, 512);
+    cache.sidewalkMaps = {
+      map: toTexture(cDiff, 26, 26, false),
+      bumpMap: toTexture(cBump, 26, 26, true),
+    };
+    return cache.sidewalkMaps;
+  }
+
+  function getSidewalkTexture() {
+    return getSidewalkMaps().map;
+  }
+
+  // C. 公園內部步道與涼亭廣場磚 (Warm Ochre/Red-Clay Park Plaza Stone Tiles — distinct from street sidewalks!)
+  function getParkTileMaps() {
+    if (cache.parkTileMaps) return cache.parkTileMaps;
+    const cDiff = makeCanvas(512, 512);
+    const ctx = cDiff.getContext('2d');
+    const cBump = makeCanvas(512, 512);
+    const ctxB = cBump.getContext('2d');
+
+    ctx.fillStyle = '#332822';
+    ctx.fillRect(0, 0, 512, 512);
+    ctxB.fillStyle = '#202020';
+    ctxB.fillRect(0, 0, 512, 512);
+
+    const ts = 64;
+    for (let y = 0; y < 512; y += ts) {
+      for (let x = 0; x < 512; x += ts) {
+        const checker = ((x / ts + y / ts) % 2 === 0);
+        const h = Math.sin(x * 0.13 + y * 0.29) * 10000;
+        const r = h - Math.floor(h);
+        const j = Math.floor((r - 0.5) * 14);
+        ctx.fillStyle = checker
+          ? `rgb(${138 + j}, ${96 + j}, ${74 + j})`   // warm red-terracotta clay tile
+          : `rgb(${156 + j}, ${134 + j}, ${106 + j})`; // warm cream-sandstone tile
+        ctx.fillRect(x + 3, y + 3, ts - 6, ts - 6);
+        ctx.fillStyle = 'rgba(255,248,235,0.1)';
+        ctx.fillRect(x + 4, y + 4, ts - 8, 4);
+        ctxB.fillStyle = '#e0e0e0';
+        ctxB.fillRect(x + 3, y + 3, ts - 6, ts - 6);
+      }
     }
 
-    cache.sidewalk2 = toTexture(c, 28, 28);
-    return cache.sidewalk2;
+    cache.parkTileMaps = {
+      map: toTexture(cDiff, 14, 14, false),
+      bumpMap: toTexture(cBump, 14, 14, true),
+    };
+    return cache.parkTileMaps;
   }
 
   // Taiwanese Yellow Tactile Guide Paving Strip (導盲磚)
@@ -537,9 +592,9 @@ XZ.Textures = (function () {
     if (cache.tactile) return cache.tactile;
     const c = makeCanvas(128, 128);
     const ctx = c.getContext('2d');
-    ctx.fillStyle = '#a88c28';
+    ctx.fillStyle = '#cfa82b';
     ctx.fillRect(0, 0, 128, 128);
-    ctx.fillStyle = '#caa938';
+    ctx.fillStyle = '#ebd056';
     for (let x = 14; x < 120; x += 26) {
       ctx.fillRect(x, 6, 12, 116);
     }
@@ -550,51 +605,203 @@ XZ.Textures = (function () {
     return cache.tactile;
   }
 
-  // Lush Realistic Wet Park Grass Texture (陽光草坪 & 公園草地 — multi-tone blades & wet patches!)
-  function getParkGrassTexture() {
-    if (cache.parkGrass) return cache.parkGrass;
+  // D. 草地 (Park Grass & 陽光草坪): Rich matte emerald turf + mowed bands + organic blade bumpMap!
+  function getParkGrassMaps() {
+    if (cache.parkGrassMaps) return cache.parkGrassMaps;
     const c = makeCanvas(512, 512);
     const ctx = c.getContext('2d');
-    ctx.fillStyle = '#173623';
-    ctx.fillRect(0, 0, 512, 512);
+    const cB = makeCanvas(512, 512);
+    const ctxB = cB.getContext('2d');
 
-    // Organic soil/moss mottling patches
-    for (let i = 0; i < 42; i++) {
+    ctx.fillStyle = '#24592c';
+    ctx.fillRect(0, 0, 512, 512);
+    ctxB.fillStyle = '#707070';
+    ctxB.fillRect(0, 0, 512, 512);
+
+    // Subtle lawn-mower tonal stripes so grass reads immediately from afar!
+    for (let y = 0; y < 512; y += 64) {
+      ctx.fillStyle = (y / 64) % 2 === 0 ? 'rgba(62, 132, 66, 0.24)' : 'rgba(18, 52, 24, 0.22)';
+      ctx.fillRect(0, y, 512, 64);
+    }
+
+    // Organic soil / clover variation
+    for (let i = 0; i < 48; i++) {
       const gx = (i * 113) % 512;
       const gy = (i * 197) % 512;
-      const gr = 28 + ((i * 23) % 56);
+      const gr = 24 + ((i * 23) % 52);
       const g = ctx.createRadialGradient(gx, gy, 4, gx, gy, gr);
-      g.addColorStop(0, i % 2 === 0 ? 'rgba(38, 86, 48, 0.36)' : 'rgba(14, 34, 22, 0.42)');
+      g.addColorStop(0, i % 3 === 0 ? 'rgba(72, 140, 62, 0.34)' : 'rgba(22, 60, 26, 0.36)');
       g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g;
       ctx.fillRect(gx - gr, gy - gr, gr * 2, gr * 2);
     }
 
-    // Thousands of fine grass blade strokes
-    for (let i = 0; i < 9500; i++) {
+    // Dense visible grass blades (diffuse + bump!)
+    for (let i = 0; i < 14000; i++) {
       const x = (i * 73 + Math.floor(i / 31) * 19) % 512;
       const y = (i * 149 + Math.floor(i / 67) * 23) % 512;
-      const gVal = 52 + ((i * 17) % 52);
-      const rVal = 20 + ((i * 11) % 24);
-      const bVal = 28 + ((i * 7) % 20);
+      const gVal = 74 + ((i * 17) % 72);
+      const rVal = 28 + ((i * 11) % 36);
+      const bVal = 24 + ((i * 7) % 22);
       ctx.fillStyle = `rgb(${rVal},${gVal},${bVal})`;
-      ctx.fillRect(x, y, 2, 6 + (i % 5));
+      ctx.fillRect(x, y, 2, 7 + (i % 6));
+      ctxB.fillStyle = i % 2 === 0 ? '#d8d8d8' : '#303030';
+      ctxB.fillRect(x, y, 2, 6);
     }
 
-    cache.parkGrass = toTexture(c, 16, 14);
-    return cache.parkGrass;
+    cache.parkGrassMaps = {
+      map: toTexture(c, 16, 14, false),
+      bumpMap: toTexture(cB, 16, 14, true),
+    };
+    return cache.parkGrassMaps;
   }
 
-  // Weathered Concrete / Architectural Wall Texture (eliminates flat solid stadium & building sides!)
+  function getParkGrassTexture() {
+    return getParkGrassMaps().map;
+  }
+
+  // E. 建築物外牆與場館專屬材質 (Distinct Wall Materials — Zero Generic Flat Grey!)
+
+  // 1) Taiwan Terrazzo & Washed-Stone Arcade Pillar Texture (騎樓洗石子＋磨石子深色踢腳)
+  function getTerrazzoPillarTexture() {
+    if (cache.terrazzo) return cache.terrazzo;
+    const c = makeCanvas(128, 256);
+    const ctx = c.getContext('2d');
+    // Warm cream washed-stone upper shaft
+    ctx.fillStyle = '#9e978b';
+    ctx.fillRect(0, 0, 128, 188);
+    // Dark charcoal terrazzo kick-plate base (經典台灣騎樓柱底!)
+    ctx.fillStyle = '#42474f';
+    ctx.fillRect(0, 188, 128, 68);
+    ctx.fillStyle = '#2a2e34';
+    ctx.fillRect(0, 185, 128, 5);
+    // Pebble flecks
+    for (let i = 0; i < 1600; i++) {
+      const x = (i * 47) % 128;
+      const y = (i * 89) % 256;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.2)';
+      ctx.fillRect(x, y, 2, 2);
+    }
+    cache.terrazzo = toTexture(c);
+    return cache.terrazzo;
+  }
+
+  // 2) Stadium Ribbed Architectural Cladding (新莊棒球場：暖米白壓紋立面＋藍灰結構柱)
+  function getStadiumCladdingTexture() {
+    if (cache.stadiumWall) return cache.stadiumWall;
+    const c = makeCanvas(256, 256);
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#8b96a6';
+    ctx.fillRect(0, 0, 256, 256);
+    // Vertical architectural concrete ribs
+    for (let x = 0; x < 256; x += 32) {
+      ctx.fillStyle = 'rgba(255,255,255,0.14)';
+      ctx.fillRect(x, 0, 6, 256);
+      ctx.fillStyle = 'rgba(18,28,44,0.38)';
+      ctx.fillRect(x + 26, 0, 6, 256);
+    }
+    // Horizontal tier ledges
+    [64, 148, 212].forEach((y) => {
+      ctx.fillStyle = '#2d415c';
+      ctx.fillRect(0, y, 256, 10);
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.fillRect(0, y + 10, 256, 3);
+    });
+    cache.stadiumWall = toTexture(c, 8, 1);
+    return cache.stadiumWall;
+  }
+
+  // 3) Sports Center Eco Wood-Slat & Limestone Wall (新莊國民運動中心：溫潤木格柵＋米白石材!)
+  function getWoodSlatFacadeTexture() {
+    if (cache.woodSlat) return cache.woodSlat;
+    const c = makeCanvas(256, 256);
+    const ctx = c.getContext('2d');
+    // Light limestone base
+    ctx.fillStyle = '#9c988e';
+    ctx.fillRect(0, 0, 256, 256);
+    // Upper band of warm vertical cedar wood louver slats
+    ctx.fillStyle = '#47301f';
+    ctx.fillRect(0, 0, 256, 136);
+    for (let x = 0; x < 256; x += 12) {
+      ctx.fillStyle = '#96633b';
+      ctx.fillRect(x + 2, 0, 7, 136);
+      ctx.fillStyle = '#b87d4e';
+      ctx.fillRect(x + 2, 0, 2, 136);
+    }
+    // Limestone block joints below
+    ctx.strokeStyle = 'rgba(40,42,46,0.35)';
+    ctx.lineWidth = 2;
+    for (let y = 136; y < 256; y += 40) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke();
+    }
+    for (let x = 0; x < 256; x += 64) {
+      ctx.beginPath(); ctx.moveTo(x, 136); ctx.lineTo(x, 256); ctx.stroke();
+    }
+    cache.woodSlat = toTexture(c, 4, 1);
+    return cache.woodSlat;
+  }
+
+  // 4) Gymnasium Brushed Silver-Blue Aluminum Cladding (新莊體育館：鋁金屬帷幕板!)
+  function getMetalPanelTexture() {
+    if (cache.metalPanel) return cache.metalPanel;
+    const c = makeCanvas(256, 256);
+    const ctx = c.getContext('2d');
+    const g = ctx.createLinearGradient(0, 0, 256, 256);
+    g.addColorStop(0, '#788ea8');
+    g.addColorStop(0.5, '#9ab0c9');
+    g.addColorStop(1, '#5e738c');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.strokeStyle = 'rgba(18, 28, 42, 0.52)';
+    ctx.lineWidth = 3;
+    for (let y = 0; y < 256; y += 64) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke();
+    }
+    for (let x = 0; x < 256; x += 64) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 256); ctx.stroke();
+    }
+    cache.metalPanel = toTexture(c, 5, 2);
+    return cache.metalPanel;
+  }
+
+  // 5) Taiwanese Ceramic Tile Building Side Wall (台灣公寓二丁掛磁磚側牆!)
+  function getCeramicTileWallTexture(tintHex) {
+    const key = 'cerwall_' + (tintHex || '#6b473c');
+    if (cache[key]) return cache[key];
+    const c = makeCanvas(256, 256);
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = tintHex || '#6b473c';
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Crisp horizontal 二丁掛 ceramic brick tile rows
+    for (let y = 0; y < 256; y += 16) {
+      const off = ((y / 16) % 2) * 24;
+      for (let x = -24; x < 256; x += 48) {
+        const h = Math.sin(x * 0.17 + y * 0.31) * 10000;
+        const r = h - Math.floor(h);
+        ctx.fillStyle = r > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.12)';
+        ctx.fillRect(x + off + 1, y + 1, 46, 14);
+      }
+      ctx.fillStyle = 'rgba(0,0,0,0.34)';
+      ctx.fillRect(0, y, 256, 2);
+    }
+    // Rain weathering streaks
+    for (let i = 0; i < 10; i++) {
+      ctx.fillStyle = 'rgba(0,0,0,0.14)';
+      ctx.fillRect((i * 27) % 246, 0, 5, 65 + ((i * 39) % 130));
+    }
+    cache[key] = toTexture(c, 2, 3);
+    return cache[key];
+  }
+
+  // Weathered Concrete Texture (retaining helper for curb/bleachers)
   function getConcreteTexture(tintHex) {
     const key = 'conc_' + (tintHex || 'def');
     if (cache[key]) return cache[key];
     const c = makeCanvas(256, 256);
     const ctx = c.getContext('2d');
-    ctx.fillStyle = tintHex || '#38414f';
+    ctx.fillStyle = tintHex || '#555e6b';
     ctx.fillRect(0, 0, 256, 256);
-
-    // Concrete panel joints
     ctx.strokeStyle = 'rgba(0,0,0,0.28)';
     ctx.lineWidth = 2;
     for (let y = 0; y < 256; y += 64) {
@@ -603,17 +810,11 @@ XZ.Textures = (function () {
     for (let x = 0; x < 256; x += 128) {
       ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 256); ctx.stroke();
     }
-    // Rain weathering vertical streaks & speckle noise
     for (let i = 0; i < 2400; i++) {
       const x = (i * 59) % 256;
       const y = (i * 107) % 256;
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.09)';
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.09)';
       ctx.fillRect(x, y, 2, 3);
-    }
-    for (let i = 0; i < 14; i++) {
-      const rx = (i * 23) % 248;
-      ctx.fillStyle = 'rgba(0,0,0,0.14)';
-      ctx.fillRect(rx, 0, 4, 70 + ((i * 37) % 140));
     }
     cache[key] = toTexture(c, 3, 2);
     return cache[key];
@@ -741,7 +942,7 @@ XZ.Textures = (function () {
     return cache.basketball;
   }
 
-  // Athletic Track & Field Stadium Surface (8-lane red PU track + striped green soccer field!)
+  // Athletic Track & Field Stadium Surface (Granular Brick-Red PU Track + Crisp Lane Numbers + Striped Soccer Turf!)
   function getTrackFieldTexture() {
     if (cache.trackField) return cache.trackField;
     const c = makeCanvas(1024, 1024);
@@ -749,10 +950,10 @@ XZ.Textures = (function () {
     ctx.clearRect(0, 0, 1024, 1024);
 
     function drawStadiumPath(pad) {
-      const left = 110 + pad;
-      const right = 914 - pad;
-      const top = 110 + pad;
-      const bot = 914 - pad;
+      const left = 104 + pad;
+      const right = 920 - pad;
+      const top = 104 + pad;
+      const bot = 920 - pad;
       const r = (right - left) / 2;
       const cy1 = top + r;
       const cy2 = bot - r;
@@ -762,32 +963,51 @@ XZ.Textures = (function () {
       ctx.closePath();
     }
 
-    // Outer terracotta PU running track
+    // Outer vivid terracotta-red rubberized PU track with fine pebbled granules!
+    ctx.save();
     drawStadiumPath(0);
-    ctx.fillStyle = '#7e3028';
+    ctx.fillStyle = '#9e382b';
     ctx.fill();
+    ctx.clip();
+    for (let i = 0; i < 18000; i++) {
+      const gx = (i * 197 + Math.floor(i / 256) * 31) % 1024;
+      const gy = (i * 313 + Math.floor(i / 128) * 19) % 1024;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(210, 96, 72, 0.35)' : 'rgba(92, 24, 18, 0.38)';
+      ctx.fillRect(gx, gy, 3, 3);
+    }
+    ctx.restore();
 
     // 6 crisp white running lanes
-    ctx.strokeStyle = 'rgba(240, 245, 252, 0.85)';
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(246, 249, 255, 0.92)';
+    ctx.lineWidth = 3.5;
     for (let lane = 0; lane <= 6; lane++) {
       drawStadiumPath(lane * 22);
       ctx.stroke();
     }
 
-    // Inner lush striped soccer turf
+    // Painted Finish Line & Lane Numbers (1..6) on the East & West straights!
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(784, 509, 134, 6);
+    ctx.font = '800 18px ui-monospace, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let ln = 1; ln <= 6; ln++) {
+      ctx.fillText(String(ln), 784 + (6 - ln) * 22 + 11, 534);
+    }
+
+    // Inner lush striped emerald soccer turf
     ctx.save();
     drawStadiumPath(136);
     ctx.clip();
     for (let y = 0; y < 1024; y += 44) {
-      ctx.fillStyle = (Math.floor(y / 44) % 2 === 0) ? '#1c4d2e' : '#235c37';
+      ctx.fillStyle = (Math.floor(y / 44) % 2 === 0) ? '#256b38' : '#2f7f44';
       ctx.fillRect(0, y, 1024, 44);
     }
     ctx.restore();
 
-    // White soccer pitch markings
-    ctx.strokeStyle = 'rgba(242, 248, 244, 0.88)';
-    ctx.lineWidth = 4;
+    // Crisp white soccer pitch markings
+    ctx.strokeStyle = 'rgba(248, 252, 248, 0.92)';
+    ctx.lineWidth = 4.5;
     ctx.strokeRect(306, 260, 412, 504);
     ctx.beginPath();
     ctx.moveTo(306, 512); ctx.lineTo(718, 512);
@@ -795,7 +1015,6 @@ XZ.Textures = (function () {
     ctx.beginPath();
     ctx.arc(512, 512, 58, 0, Math.PI * 2);
     ctx.stroke();
-    // Penalty boxes
     ctx.strokeRect(402, 260, 220, 92);
     ctx.strokeRect(402, 672, 220, 92);
 
@@ -1200,19 +1419,28 @@ XZ.Textures = (function () {
     if (cache[key]) return cache[key];
     const c = makeCanvas(256, 512);
     const ctx = c.getContext('2d');
-    ctx.fillStyle = baseColor || '#2f3745';
+    ctx.fillStyle = baseColor || '#706558';
     ctx.fillRect(0, 0, 256, 512);
 
-    ctx.strokeStyle = 'rgba(0,0,0,0.22)';
-    ctx.lineWidth = 1;
+    // Authentic Taiwanese 二丁掛 staggered ceramic tile rows with subtle per-tile variation
     for (let y = 0; y < 512; y += 16) {
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke();
+      const off = ((y / 16) % 2) * 16;
+      for (let x = -16; x < 256; x += 32) {
+        const h = Math.sin(seed * 13.7 + x * 0.23 + y * 0.37) * 10000;
+        const rv = h - Math.floor(h);
+        ctx.fillStyle = rv > 0.5 ? 'rgba(255,250,240,0.09)' : 'rgba(0,0,0,0.12)';
+        ctx.fillRect(x + off + 1, y + 1, 30, 14);
+      }
+      ctx.fillStyle = 'rgba(0,0,0,0.34)';
+      ctx.fillRect(0, y, 256, 2);
     }
-    for (let x = 0; x < 256; x += 32) {
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 512); ctx.stroke();
+    // Concrete floor slab ledge bands between floors
+    for (let f = 0; f < 4; f++) {
+      ctx.fillStyle = 'rgba(220,215,205,0.14)';
+      ctx.fillRect(0, 14 + f * 120, 256, 5);
     }
     // Rain staining
-    ctx.fillStyle = 'rgba(0,0,0,0.16)';
+    ctx.fillStyle = 'rgba(0,0,0,0.15)';
     for (let i = 0; i < 10; i++) {
       ctx.fillRect(((seed * 31 + i * 27) % 240) + 4, 0, 5, 80 + ((i * 41) % 170));
     }
@@ -1317,9 +1545,17 @@ XZ.Textures = (function () {
     createJeansTexture,
     createBackpackTexture,
     getRoadAsphaltMaps,
+    getSidewalkMaps,
     getSidewalkTexture,
+    getParkTileMaps,
     getTactilePavingTexture,
+    getParkGrassMaps,
     getParkGrassTexture,
+    getTerrazzoPillarTexture,
+    getStadiumCladdingTexture,
+    getWoodSlatFacadeTexture,
+    getMetalPanelTexture,
+    getCeramicTileWallTexture,
     getConcreteTexture,
     getBarkTexture,
     getTennisCourtTexture,
