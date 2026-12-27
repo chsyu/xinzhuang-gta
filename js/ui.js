@@ -23,6 +23,8 @@ XZ.createUI = function (world, player, traffic, audio, weather) {
   const shelterLine = document.getElementById('pill-shelter');
   const shelterText = document.getElementById('shelter-text');
   const lblUmbrella = document.getElementById('lbl-umbrella');
+  const btnRun = document.getElementById('btn-run');
+  const lblRun = document.getElementById('lbl-run');
   const holdingEl = document.getElementById('holding-item');
   const holdingName = document.getElementById('holding-name');
   const interactPrompt = document.getElementById('interact-prompt');
@@ -417,6 +419,10 @@ XZ.createUI = function (world, player, traffic, audio, weather) {
   }
 
   function bindButtons(actions) {
+    document.getElementById('btn-run').addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      actions.toggleRun();
+    });
     document.getElementById('btn-weather').addEventListener('click', () => toggleWeather());
     document.getElementById('btn-umbrella').addEventListener('click', actions.toggleUmbrella);
     document.getElementById('btn-align').addEventListener('click', actions.alignStreet);
@@ -486,14 +492,21 @@ XZ.createUI = function (world, player, traffic, audio, weather) {
 
     vignetteEl.classList.toggle('chilly', st.warmth < 40);
 
-    // State line & dynamic umbrella verb
+    // State line & dynamic umbrella / run verbs
     if (lblUmbrella) lblUmbrella.textContent = st.umbrellaOpen ? '收傘' : '撐傘';
+    if (lblRun) lblRun.textContent = st.runMode || st.trackJogging ? '跑步中' : '跑步';
+    if (btnRun) btnRun.classList.toggle('active', Boolean(st.runMode || st.trackJogging));
 
     const ws = weather ? weather.state : { rain: 0.3, snow: 0, wind: 0.3 };
     shelterLine.classList.remove('is-shelter', 'is-wet');
-    if (st.inShelter) {
+    if (st.trackJogging) {
+      shelterLine.classList.add('is-shelter');
+      shelterText.textContent = `田徑場夜跑跟跑中 · 已完成 ${st.trackLaps} 圈`;
+    } else if (st.inShelter) {
       shelterLine.classList.add('is-shelter');
       shelterText.textContent = `避雨遮風 · ${st.shelterLabel || '騎樓下'}`;
+    } else if (st.isRunning) {
+      shelterText.textContent = ws.rain > 0.08 ? '雨中慢跑中' : '夜跑慢跑中';
     } else if (ws.rain <= 0.02 && ws.snow <= 0.02) {
       shelterText.textContent = ws.wind > 0.65 ? '強風夜色漫步' : '晴朗夜色漫步';
     } else if (ws.snow > 0.15 && ws.rain <= 0.05) {
@@ -514,7 +527,13 @@ XZ.createUI = function (world, player, traffic, audio, weather) {
 
     if (st.nearestInteractable && !XZ.uiModalOpen) {
       interactPrompt.classList.remove('hidden');
-      interactText.textContent = st.nearestInteractable.prompt;
+      if (st.nearestInteractable.actionType === 'track_jog') {
+        interactText.textContent = st.trackJogging
+          ? '結束田徑場跟跑（或直接按方向鍵離開跑道）'
+          : st.nearestInteractable.prompt;
+      } else {
+        interactText.textContent = st.nearestInteractable.prompt;
+      }
     } else {
       interactPrompt.classList.add('hidden');
     }

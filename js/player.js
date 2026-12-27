@@ -19,6 +19,11 @@ XZ.createPlayer = function (scene, camera, world) {
     shelterLabel: null,
     isMoving: false,
     isRunning: false,
+    runMode: false,       // Toggleable with Space or toolbar button (avoids macOS Shift IME issues!)
+    trackJogging: false,  // Auto-pace jogging on 新莊田徑場 alongside NPC runners!
+    trackAngle: Math.PI,
+    trackLaps: 0,
+    trackProgress: 0,
     warmth: 80,
     dryness: 94,
     money: 350,
@@ -365,6 +370,26 @@ XZ.createPlayer = function (scene, camera, world) {
     return state.umbrellaOpen;
   }
 
+  function toggleRunMode() {
+    state.runMode = !state.runMode;
+    if (state.runMode && state.umbrellaOpen) {
+      // Fold umbrella automatically when switching into athletic run mode? Keep user's choice, just run!
+    }
+    return state.runMode;
+  }
+
+  function toggleTrackJog() {
+    state.trackJogging = !state.trackJogging;
+    if (state.trackJogging) {
+      // Compute nearest starting angle on Lane 2 of 新莊田徑場 (center 62, -46)
+      state.trackAngle = Math.atan2(state.z - (-46), state.x - 62);
+      state.trackProgress = 0;
+      state.runMode = true;
+      if (state.umbrellaOpen) state.umbrellaOpen = false;
+    }
+    return state.trackJogging;
+  }
+
   function cycleCameraMode() {
     state.cameraMode = (state.cameraMode + 1) % 3;
     return state.cameraMode;
@@ -429,50 +454,98 @@ XZ.createPlayer = function (scene, camera, world) {
     }
 
     const inputLen = Math.hypot(moveF, moveR);
-    state.isMoving = inputLen > 0.01;
-    state.isRunning = state.isMoving && (keys['ShiftLeft'] || keys['ShiftRight']);
+    // Manual WASD / Arrow movement smoothly exits auto track-jogging back to free control!
+    if (inputLen > 0.01 && state.trackJogging) {
+      state.trackJogging = false;
+    }
+
+    const shiftHeld = Boolean(keys['ShiftLeft'] || keys['ShiftRight']);
+
+    if (state.trackJogging) {
+      // Smoothly jog counter-clockwise around Lane 2 of 新莊田徑場 (center 62, -46) with the 8 NPC runners!
+      const tcx = 62, tcz = -46, rx = 18.2, rz = 21.4;
+      const jogSpeed = 4.2;
+      const dAng = (jogSpeed / ((rx + rz) * 0.5)) * dt;
+      state.trackAngle -= dAng;
+      state.trackProgress += dAng;
+      if (state.trackProgress >= Math.PI * 2) {
+        state.trackProgress -= Math.PI * 2;
+        state.trackLaps += 1;
+        if (callbacks && callbacks.onTrackLap) callbacks.onTrackLap(state.trackLaps);
+      }
+      const targetX = tcx + Math.cos(state.trackAngle) * rx;
+      const targetZ = tcz + Math.sin(state.trackAngle) * rz;
+      const dx = targetX - state.x;
+      const dz = targetZ - state.z;
+      const dist = Math.hypot(dx, dz);
+      const step = Math.min(dist, 5.8 * dt);
+      if (dist > 0.01) {
+        state.x += (dx / dist) * step;
+        state.z += (dz / dist) * step;
+      }
+      // Tangent heading counter-clockwise around oval
+      const tanX = Math.sin(state.trackAngle) * rx;
+      const tanZ = -Math.cos(state.trackAngle) * rz;
+      const desiredFacing = Math.atan2(-tanX, -tanZ);
+      state.facingYaw = lerpAngle(state.facingYaw, desiredFacing, Math.min(1, dt * 8));
+      // Gently follow behind runner if user isn't actively turning camera
+      if (turnInput === 0 && !isDragging && !document.pointerLockElement) {
+        state.camYaw = lerpAngle(state.camYaw, desiredFacing, Math.min(1, dt * 2.4));
+      }
+      state.isMoving = true;
+      state.isRunning = true;
+    } else {
+      state.isMoving = inputLen > 0.01;
+      state.isRunning = state.isMoving && (state.runMode || shiftHeld);
+    }
 
     if (state.isMoving) {
-      moveF /= inputLen;
-      moveR /= inputLen;
+      if (!state.trackJogging) {
+        moveF /= inputLen;
+        moveR /= inputLen;
 
-      const fwdX = -Math.sin(state.camYaw);
-      const fwdZ = -Math.cos(state.camYaw);
-      const rightX = Math.cos(state.camYaw);
-      const rightZ = -Math.sin(state.camYaw);
+        const fwdX = -Math.sin(state.camYaw);
+        const fwdZ = -Math.cos(state.camYaw);
+        const rightX = Math.cos(state.camYaw);
+        const rightZ = -Math.sin(state.camYaw);
 
-      const dirX = fwdX * moveF + rightX * moveR;
-      const dirZ = fwdZ * moveF + rightZ * moveR;
+        const dirX = fwdX * moveF + rightX * moveR;
+        const dirZ = fwdZ * moveF + rightZ * moveR;
 
-      const speed = state.isRunning ? 6.8 : 3.5;
-      const nextX = state.x + dirX * speed * dt;
-      const nextZ = state.z + dirZ * speed * dt;
+        const speed = state.isRunning ? 7.2 : 3.5;
+        const nextX = state.x + dirX * speed * dt;
+        const nextZ = state.z + dirZ * speed * dt;
 
-      if (!world.isBlocked(nextX, state.z, 0.45)) state.x = nextX;
-      if (!world.isBlocked(state.x, nextZ, 0.45)) state.z = nextZ;
+        if (!world.isBlocked(nextX, state.z, 0.45)) state.x = nextX;
+        if (!world.isBlocked(state.x, nextZ, 0.45)) state.z = nextZ;
 
-      const targetFacing = state.cameraMode === 2 ? state.camYaw : Math.atan2(-dirX, -dirZ);
-      state.facingYaw = lerpAngle(state.facingYaw, targetFacing, Math.min(1, dt * 10));
+        const targetFacing = state.cameraMode === 2 ? state.camYaw : Math.atan2(-dirX, -dirZ);
+        state.facingYaw = lerpAngle(state.facingYaw, targetFacing, Math.min(1, dt * 10));
+      }
 
-      const freq = state.isRunning ? 10.6 : 6.4;
+      const freq = state.isRunning ? 11.4 : 6.4;
       state.walkCycle += dt * freq;
       const s = Math.sin(state.walkCycle);
-      const amp = state.isRunning ? 0.62 : 0.38;
+      const amp = state.isRunning ? 0.72 : 0.38;
 
       leftLeg.hip.rotation.x = s * amp;
       rightLeg.hip.rotation.x = -s * amp;
-      leftLeg.knee.rotation.x = -Math.max(0, -Math.cos(state.walkCycle)) * (state.isRunning ? 0.78 : 0.42);
-      rightLeg.knee.rotation.x = -Math.max(0, Math.cos(state.walkCycle)) * (state.isRunning ? 0.78 : 0.42);
+      leftLeg.knee.rotation.x = -Math.max(0, -Math.cos(state.walkCycle)) * (state.isRunning ? 0.92 : 0.42);
+      rightLeg.knee.rotation.x = -Math.max(0, Math.cos(state.walkCycle)) * (state.isRunning ? 0.92 : 0.42);
 
       if (state.holdingItem) {
         leftArm.shoulder.rotation.x += (0.45 - leftArm.shoulder.rotation.x) * Math.min(1, dt * 8);
         leftArm.elbow.rotation.x += (0.85 - leftArm.elbow.rotation.x) * Math.min(1, dt * 8);
+      } else if (state.isRunning) {
+        // Athletic 90-degree pumping runner arm swing!
+        leftArm.shoulder.rotation.x = -s * 0.78;
+        leftArm.elbow.rotation.x = 1.25;
       } else {
         leftArm.shoulder.rotation.x = -s * amp * 0.75;
         leftArm.elbow.rotation.x = 0.25 + Math.max(0, -s) * 0.25;
       }
 
-      upperBody.rotation.x += ((state.isRunning ? -0.1 : -0.03) - upperBody.rotation.x) * Math.min(1, dt * 8);
+      upperBody.rotation.x += ((state.isRunning ? -0.14 : -0.03) - upperBody.rotation.x) * Math.min(1, dt * 8);
 
       const curHalf = Math.floor(state.walkCycle / Math.PI);
       if (curHalf !== state.lastStepHalf) {
@@ -509,12 +582,18 @@ XZ.createPlayer = function (scene, camera, world) {
     umbrellaScale += (targetUmScale - umbrellaScale) * Math.min(1, dt * 10);
     canopyGroup.scale.set(umbrellaScale, 0.55 + umbrellaScale * 0.45, umbrellaScale);
 
-    const targetRSh = state.umbrellaOpen ? 0.55 : 0.08;
-    const targetRElb = state.umbrellaOpen ? 0.92 : 0.15;
+    const targetRSh = state.umbrellaOpen
+      ? 0.55
+      : (state.isRunning ? Math.sin(state.walkCycle) * 0.78 : (state.isMoving ? Math.sin(state.walkCycle) * 0.28 : 0.08));
+    const targetRElb = state.umbrellaOpen
+      ? 0.92
+      : (state.isRunning ? 1.25 : 0.15);
     const targetUmbX = state.umbrellaOpen ? -1.55 : 2.95;
-    rightArm.shoulder.rotation.x += (targetRSh - rightArm.shoulder.rotation.x) * Math.min(1, dt * 9);
-    rightArm.elbow.rotation.x += (targetRElb - rightArm.elbow.rotation.x) * Math.min(1, dt * 9);
+    rightArm.shoulder.rotation.x += (targetRSh - rightArm.shoulder.rotation.x) * Math.min(1, dt * 11);
+    rightArm.elbow.rotation.x += (targetRElb - rightArm.elbow.rotation.x) * Math.min(1, dt * 11);
     umbrellaGroup.rotation.x += (targetUmbX - umbrellaGroup.rotation.x) * Math.min(1, dt * 10);
+    // Hide closed umbrella briefly during dedicated Track Jogging so runner looks athletic!
+    umbrellaGroup.visible = !state.trackJogging;
 
     // Gentle typhoon wind pushback when standing exposed in extreme gales (wind > 0.72)!
     if (!state.inShelter && ws.wind > 0.72) {
@@ -545,6 +624,18 @@ XZ.createPlayer = function (scene, camera, world) {
       state.holdingItem.timer -= dt;
       state.warmth = Math.min(100, state.warmth + dt * 1.4);
       if (state.holdingItem.timer <= 0) state.holdingItem = null;
+    }
+
+    // Exercise warms you up naturally while jogging/running!
+    if (state.isRunning) {
+      state.warmth = Math.min(100, state.warmth + dt * 1.45);
+    }
+
+    // Subtle dynamic camera FOV boost while running for crisp speed sensation!
+    const targetFov = state.isRunning ? 63 : 58;
+    if (Math.abs(camera.fov - targetFov) > 0.05) {
+      camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 5);
+      camera.updateProjectionMatrix();
     }
 
     // Dynamic temperature, rain, snow & wind warmth/dryness simulation
@@ -663,6 +754,8 @@ XZ.createPlayer = function (scene, camera, world) {
     state,
     bindMouse,
     toggleUmbrella,
+    toggleRunMode,
+    toggleTrackJog,
     cycleCameraMode,
     alignToStreet,
     update,

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>新莊雨夜漫遊 — 新北市新莊運動公園</title>
-  <link rel="stylesheet" href="style.css?v=8" />
+  <link rel="stylesheet" href="style.css?v=9" />
 </head>
 <body>
   <!-- Three.js 3D Viewport (Sole Visual Protagonist) -->
@@ -36,10 +36,10 @@
       </div>
 
       <div class="controls-list">
-        <div class="ctrl-row"><kbd>W / S / ↑ / ↓</kbd><span>前進與後退（Shift 小跑步）</span></div>
+        <div class="ctrl-row"><kbd>W / S / ↑ / ↓</kbd><span>前進與後退（按 Space 切換慢跑／步行）</span></div>
         <div class="ctrl-row"><kbd>← / → 或 Q / E</kbd><span>水平自由調整前進角度</span></div>
         <div class="ctrl-row"><kbd>滑鼠上下 / Z / X</kbd><span>仰望星空月亮雲朵 · 低頭看積水積雪</span></div>
-        <div class="ctrl-row"><kbd>F / G / U / C / M</kbd><span>互動 · 調天氣 · 撐傘 · 回正 · 全圖</span></div>
+        <div class="ctrl-row"><kbd>F / G / U / C / M</kbd><span>互動(田徑場跟跑) · 調天氣 · 撐傘 · 回正 · 全圖</span></div>
       </div>
 
       <button id="btn-start" class="start-btn">走進新莊夜色</button>
@@ -56,6 +56,7 @@
         <span id="shelter-text">撐傘漫步</span>
       </div>
       <nav class="tool-bar" aria-label="漫遊操作">
+        <button class="tool-link" id="btn-run"><span class="k">Space</span><span id="lbl-run">跑步</span></button>
         <button class="tool-link" id="btn-weather"><span class="k">G</span>天氣</button>
         <button class="tool-link" id="btn-umbrella"><span class="k">U</span><span id="lbl-umbrella">收傘</span></button>
         <button class="tool-link" id="btn-align"><span class="k">C</span>對齊道路</button>
@@ -274,16 +275,16 @@
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"
     onerror="var s=document.createElement('script');s.src='https://unpkg.com/three@0.147.0/build/three.min.js';document.head.appendChild(s);"></script>
 
-  <script src="js/config.js?v=8"></script>
-  <script src="js/textures.js?v=8"></script>
-  <script src="js/vehicles.js?v=8"></script>
-  <script src="js/audio.js?v=8"></script>
-  <script src="js/world.js?v=8"></script>
-  <script src="js/weather.js?v=8"></script>
-  <script src="js/traffic.js?v=8"></script>
-  <script src="js/npcs.js?v=8"></script>
-  <script src="js/player.js?v=8"></script>
-  <script src="js/ui.js?v=8"></script>
-  <script src="js/main.js?v=8"></script>
+  <script src="js/config.js?v=9"></script>
+  <script src="js/textures.js?v=9"></script>
+  <script src="js/vehicles.js?v=9"></script>
+  <script src="js/audio.js?v=9"></script>
+  <script src="js/world.js?v=9"></script>
+  <script src="js/weather.js?v=9"></script>
+  <script src="js/traffic.js?v=9"></script>
+  <script src="js/npcs.js?v=9"></script>
+  <script src="js/player.js?v=9"></script>
+  <script src="js/ui.js?v=9"></script>
+  <script src="js/main.js?v=9"></script>
 </body>
 </html>

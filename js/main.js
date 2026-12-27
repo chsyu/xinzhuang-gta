@@ -48,6 +48,18 @@
       const it = player.state.nearestInteractable;
       if (!it || XZ.uiModalOpen) return;
 
+      if (it.actionType === 'track_jog') {
+        const jogging = player.toggleTrackJog();
+        audio.playSoftChime(true);
+        ui.showMonologue(
+          jogging
+            ? '收起雨傘踏進新莊田徑場紅土跑道，跟著大家一起逆時針夜跑！滑鼠可自由環顧四周，按方向鍵或再按 F 隨時離開。'
+            : `慢下腳步結束田徑場夜跑（共完成 ${player.state.trackLaps} 圈），微風吹在額頭上很舒暢。`,
+          6.0
+        );
+        return;
+      }
+
       if (it.cost && player.state.money < it.cost) {
         ui.showMonologue(`摸了摸口袋只剩 NT$ ${player.state.money}，今晚還是先省點花吧。`, 4.5);
         return;
@@ -79,6 +91,15 @@
     }
 
     const actions = {
+      toggleRun() {
+        const on = player.toggleRunMode();
+        ui.showMonologue(
+          on
+            ? '已切換為慢跑模式：按 W / ↑ 即可跑步，運動也會讓身體慢慢暖起來。'
+            : '已切回輕鬆漫步模式。',
+          3.2
+        );
+      },
       toggleUmbrella() {
         const open = player.toggleUmbrella();
         audio.playUmbrellaToggle(open);
@@ -147,7 +168,10 @@
       if (!started) return;
       if (e.repeat) return;
 
-      if (e.code === 'KeyF') {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        actions.toggleRun();
+      } else if (e.code === 'KeyF') {
         handleInteract();
       } else if (e.code === 'KeyG') {
         ui.toggleWeather();
@@ -238,6 +262,10 @@
         onDiscover: (disc) => {
           audio.playSoftChime(true);
           ui.showDiscoveryBanner(disc);
+        },
+        onTrackLap: (laps) => {
+          audio.playSoftChime(true);
+          ui.showMonologue(`已完成新莊田徑場第 ${laps} 圈夜跑！身體越來越暖和了。`, 4.5);
         },
       });
 

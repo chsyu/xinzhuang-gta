@@ -800,6 +800,14 @@ XZ.createWorld = function (scene) {
     addCollider(tx - 27.5, tx - 22.8, tz - 13.5, tz + 13.5);
     worldGroup.add(g);
     mapBuildings.push({ type: 'ellipse', x: tx, z: tz, rx: 21, rz: 24, color: '#592926', label: '新莊田徑場' });
+
+    // Interactive Track Jogging Zone — lets player join the 8 NPC runners around the 6-lane red PU oval!
+    interactables.push({
+      id: 'track_jog_join',
+      x: tx, z: tz, radius: 26.5,
+      actionType: 'track_jog',
+      prompt: '加入田徑場夜跑（沿跑道跟 NPC 一起繞圈）',
+    });
   })();
 
   // ---- 3I. 景觀湖、木棧拱橋 & 湖畔涼亭 (SE Quadrant — Raised Gazebo Floor Height Registered!) ----
