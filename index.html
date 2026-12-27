@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>新莊雨夜漫遊 — 新北市新莊運動公園</title>
+  <link rel="stylesheet" href="style.css?v=6" />
+</head>
+<body>
+  <!-- Three.js 3D Viewport (Sole Visual Protagonist) -->
+  <div id="game-container"></div>
+
+  <!-- Subtle Raindrop Overlay -->
+  <div id="screen-vignette"></div>
+  <canvas id="lens-drops"></canvas>
+
+  <!-- Start Panel: Left-aligned, restrained solid panel over live 3D rainy street -->
+  <div id="start-screen">
+    <div class="start-panel">
+      <div class="start-meta" id="start-weather-meta">新北市新莊區 · 19°C · 好天氣</div>
+      <h1 class="start-title">新莊夜色漫遊</h1>
+      <p class="start-desc">
+        沿著復興路一段、中華路一段、公園路與和興街，繞著新莊運動公園慢慢走。今晚晴朗微風、抬頭可見繁星月亮，也可隨時切換成雨天、下雪或颱風。
+      </p>
+
+      <div class="start-weather-block">
+        <div class="start-weather-label">選擇出發天氣（進入後按 G 隨時自由調整）</div>
+        <div class="preset-grid" id="start-preset-grid">
+          <button class="preset-btn active" data-preset="clear">好天氣</button>
+          <button class="preset-btn" data-preset="drizzle">下小雨</button>
+          <button class="preset-btn" data-preset="thunderstorm">雷雨</button>
+          <button class="preset-btn" data-preset="downpour">超大豪雨</button>
+          <button class="preset-btn" data-preset="snow">下雪</button>
+          <button class="preset-btn" data-preset="typhoon">颱風</button>
+        </div>
+      </div>
+
+      <div class="controls-list">
+        <div class="ctrl-row"><kbd>W / S / ↑ / ↓</kbd><span>前進與後退（Shift 小跑步）</span></div>
+        <div class="ctrl-row"><kbd>← / → 或 Q / E</kbd><span>水平自由調整前進角度</span></div>
+        <div class="ctrl-row"><kbd>滑鼠上下 / Z / X</kbd><span>仰望星空月亮雲朵 · 低頭看積水積雪</span></div>
+        <div class="ctrl-row"><kbd>F / G / U / C / M</kbd><span>互動 · 調天氣 · 撐傘 · 回正 · 全圖</span></div>
+      </div>
+
+      <button id="btn-start" class="start-btn">走進新莊夜色</button>
+      <p class="start-note">進入後點擊畫面可用滑鼠控制方向，按 ESC 釋放游標。</p>
+    </div>
+  </div>
+
+  <!-- Minimalist Edge-Anchored HUD (No heavy glass cards or neon pills) -->
+  <div id="hud" class="hidden">
+    <!-- Top-Left: Quiet text-only state & minimal action bar -->
+    <div id="hud-top-left">
+      <div class="shelter-line" id="pill-shelter">
+        <span class="state-mark" id="shelter-mark"></span>
+        <span id="shelter-text">撐傘漫步</span>
+      </div>
+      <nav class="tool-bar" aria-label="漫遊操作">
+        <button class="tool-link" id="btn-weather"><span class="k">G</span>天氣</button>
+        <button class="tool-link" id="btn-umbrella"><span class="k">U</span><span id="lbl-umbrella">收傘</span></button>
+        <button class="tool-link" id="btn-align"><span class="k">C</span>對齊道路</button>
+        <button class="tool-link" id="btn-radio"><span class="k">R</span>電台</button>
+        <button class="tool-link" id="btn-camera"><span class="k">V</span>視角</button>
+        <button class="tool-link" id="btn-map"><span class="k">M</span>全圖</button>
+        <button class="tool-link" id="btn-phone"><span class="k">T</span>清單</button>
+        <button class="tool-link" id="btn-hide-hud"><span class="k">H</span>隱藏</button>
+      </nav>
+    </div>
+
+    <!-- Top-Right: Frameless Typographic Street & Body Status -->
+    <div id="hud-top-right">
+      <div class="street-line">
+        <div class="district-label">新北市新莊區</div>
+        <div class="street-name" id="street-name">中華路一段 × 復興路一段</div>
+      </div>
+      <div class="meta-row">
+        <span class="num" id="hud-clock">20:25</span>
+        <span class="sep">·</span>
+        <span class="num" id="hud-temp">13°C</span>
+        <span id="hud-weather-label">下小雨</span>
+      </div>
+
+      <div class="ledger-row">
+        <div class="ledger-cell">
+          <span class="ledger-label">零錢</span>
+          <span class="ledger-value num" id="hud-money">NT$ 350</span>
+        </div>
+        <div class="ledger-cell">
+          <span class="ledger-label">足跡</span>
+          <span class="ledger-value num" id="hud-discoveries">0 / 10</span>
+        </div>
+      </div>
+
+      <div class="meter-group">
+        <div class="meter-row">
+          <span class="meter-label">體溫</span>
+          <div class="meter-track"><div class="meter-fill warmth" id="bar-warmth" style="width: 80%"></div></div>
+          <span class="meter-val num" id="val-warmth">80%</span>
+        </div>
+        <div class="meter-row">
+          <span class="meter-label">乾爽</span>
+          <div class="meter-track"><div class="meter-fill dryness" id="bar-dryness" style="width: 94%"></div></div>
+          <span class="meter-val num" id="val-dryness">94%</span>
+        </div>
+      </div>
+
+      <div id="holding-item" class="holding-line hidden">
+        <span class="holding-label">手中暖物</span>
+        <span id="holding-name">超商熱美式</span>
+      </div>
+    </div>
+
+    <!-- Center-Top: Understated Location Discovery Notice -->
+    <div id="discovery-banner" class="hidden">
+      <div class="disc-kicker">已抵達街區足跡</div>
+      <div class="disc-title" id="disc-title">新莊棒球場</div>
+      <div class="disc-sub" id="disc-sub">和興街66號 · 寒雨裡的藍色主場燈光</div>
+    </div>
+
+    <!-- Bottom-Left: Crisp Rectangular Street Minimap -->
+    <div id="minimap-wrap">
+      <div class="minimap-frame">
+        <canvas id="minimap" width="196" height="196"></canvas>
+        <div class="minimap-compass" id="minimap-north">N</div>
+      </div>
+      <div class="minimap-caption">
+        <span id="minimap-heading" class="num">朝向 西</span>
+        <span>按 M 展開街區全圖</span>
+      </div>
+    </div>
+
+    <!-- Bottom-Center: Action Prompt & Cinema-Style Subtitle -->
+    <div id="hud-bottom-center">
+      <div id="interact-prompt" class="hidden">
+        <kbd class="action-key">F</kbd>
+        <span id="interact-text">買杯熱美式 (NT$ 45)</span>
+      </div>
+      <div id="monologue-box" class="hidden">
+        <p id="monologue-text"></p>
+      </div>
+    </div>
+
+    <!-- Bottom-Right: Single-line quiet steering reminder -->
+    <div id="hud-bottom-right">
+      <div id="radio-now-playing" class="hidden">89.9 FM 新莊深夜電台播放中</div>
+      <div class="pointer-hint" id="pointer-hint">拖曳滑鼠上下左右看 · ← → / Q E 轉向 · Z / X 仰望與俯視 · C 回正</div>
+    </div>
+  </div>
+
+  <!-- Photo Mode Hint -->
+  <div id="photo-mode-hint" class="hidden">已隱藏介面 · 按 H 恢復</div>
+
+  <!-- Full Street Map Overlay (M) -->
+  <div id="map-modal" class="modal hidden">
+    <div class="map-sheet">
+      <div class="sheet-header">
+        <div>
+          <div class="sheet-kicker">新北市新莊區 · 街區平面圖</div>
+          <h2>新莊運動公園與周邊四條道路</h2>
+        </div>
+        <button class="sheet-close" id="btn-close-map">關閉 (M)</button>
+      </div>
+      <div class="map-body">
+        <canvas id="fullmap" width="660" height="520"></canvas>
+        <aside class="map-aside">
+          <h3>圖例</h3>
+          <ul class="legend-list">
+            <li><span class="lg-sq player"></span>目前位置與朝向</li>
+            <li><span class="lg-sq landmark"></span>尚未造訪足跡</li>
+            <li><span class="lg-sq done"></span>已造訪足跡</li>
+            <li><span class="lg-sq shop"></span>可互動店家與避雨點</li>
+            <li><span class="lg-sq vehicle"></span>行駛中車輛</li>
+          </ul>
+          <h3>周邊路段</h3>
+          <div class="road-notes">
+            <div><strong>北側 · 復興路一段</strong><br />珍品鴨肉、霸味薑母鴨、狂一鍋、義倆義式廚房、路易莎</div>
+            <div><strong>東側 · 中華路一段</strong><br />7-ELEVEN、忠將蔥蔬餅、阿亮鹹酥雞、麥當當、往捷運新莊站</div>
+            <div><strong>南側 · 公園路</strong><br />永和豆漿、福隆一嘉便當、24H 自助洗衣、田徑場與景觀湖</div>
+            <div><strong>西側 · 和興街</strong><br />新莊棒球場大門、和興熱豆花、新莊體育館、躲雨橘貓</div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <!-- Restrained Side Drawer for Walk Checklist & Weather (T) — No fake iPhone notch -->
+  <div id="phone-modal" class="hidden">
+    <div class="drawer-panel">
+      <div class="drawer-header">
+        <div>
+          <div class="drawer-loc">新北市新莊區</div>
+          <div class="drawer-time-row">
+            <span class="num" id="phone-time">20:25</span>
+            <span id="phone-weather-summary">· 13°C · 下小雨 · 風力 4 級</span>
+          </div>
+        </div>
+        <button class="sheet-close" id="phone-btn-close">關閉</button>
+      </div>
+
+      <div class="drawer-section-head">
+        <span>漫遊足跡清單</span>
+        <span class="num" id="phone-disc-count">0 / 10</span>
+      </div>
+      <div class="drawer-checklist" id="phone-checklist"></div>
+
+      <div class="drawer-actions">
+        <button class="drawer-btn" id="phone-btn-umbrella">收起 / 撐開超商透明傘</button>
+        <button class="drawer-btn" id="phone-btn-radio">開啟 / 關閉深夜電台</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live Weather Control Panel (G) — Presets + Free Real-Time Sliders -->
+  <div id="weather-modal" class="hidden">
+    <div class="weather-panel">
+      <div class="drawer-header">
+        <div>
+          <div class="drawer-loc">即時天氣控制</div>
+          <div class="drawer-time-row" id="weather-panel-status">目前：下小雨 · 13°C</div>
+        </div>
+        <button class="sheet-close" id="weather-btn-close">關閉 (G)</button>
+      </div>
+
+      <div class="drawer-section-head"><span>預設天氣</span></div>
+      <div class="preset-grid" id="hud-preset-grid">
+        <button class="preset-btn" data-preset="clear">好天氣</button>
+        <button class="preset-btn active" data-preset="drizzle">下小雨</button>
+        <button class="preset-btn" data-preset="thunderstorm">雷雨</button>
+        <button class="preset-btn" data-preset="downpour">超大豪雨</button>
+        <button class="preset-btn" data-preset="snow">下雪</button>
+        <button class="preset-btn" data-preset="typhoon">颱風</button>
+      </div>
+
+      <div class="drawer-section-head"><span>自由微調參數</span></div>
+      <div class="slider-group">
+        <label class="slider-row">
+          <div class="slider-meta"><span>降雨強度</span><span class="num" id="val-sl-rain">32%</span></div>
+          <input type="range" id="sl-rain" min="0" max="100" step="1" value="32" />
+        </label>
+        <label class="slider-row">
+          <div class="slider-meta"><span>降雪強度</span><span class="num" id="val-sl-snow">0%</span></div>
+          <input type="range" id="sl-snow" min="0" max="100" step="1" value="0" />
+        </label>
+        <label class="slider-row">
+          <div class="slider-meta"><span>風力等級</span><span class="num" id="val-sl-wind">4 級</span></div>
+          <input type="range" id="sl-wind" min="0" max="100" step="1" value="34" />
+        </label>
+        <label class="slider-row">
+          <div class="slider-meta"><span>閃電雷鳴</span><span class="num" id="val-sl-lightning">0%</span></div>
+          <input type="range" id="sl-lightning" min="0" max="100" step="1" value="0" />
+        </label>
+        <label class="slider-row">
+          <div class="slider-meta"><span>霧氣濃度</span><span class="num" id="val-sl-fog">42%</span></div>
+          <input type="range" id="sl-fog" min="0" max="100" step="1" value="42" />
+        </label>
+        <label class="slider-row">
+          <div class="slider-meta"><span>室外氣溫</span><span class="num" id="val-sl-temp">13°C</span></div>
+          <input type="range" id="sl-temp" min="-2" max="26" step="1" value="13" />
+        </label>
+      </div>
+
+      <button class="drawer-btn" id="btn-test-lightning">立即觸發一次閃電與雷聲</button>
+    </div>
+  </div>
+
+  <!-- Fallback if Three.js fails to load -->
+  <div id="load-error" class="hidden">
+    <div class="error-box">
+      <h2>無法載入 3D 引擎 (Three.js)</h2>
+      <p>請確認網路連線正常後重新整理頁面。</p>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"
+    onerror="var s=document.createElement('script');s.src='https://unpkg.com/three@0.147.0/build/three.min.js';document.head.appendChild(s);"></script>
+
+  <script src="js/config.js?v=6"></script>
+  <script src="js/textures.js?v=6"></script>
+  <script src="js/vehicles.js?v=6"></script>
+  <script src="js/audio.js?v=6"></script>
+  <script src="js/world.js?v=6"></script>
+  <script src="js/weather.js?v=6"></script>
+  <script src="js/traffic.js?v=6"></script>
+  <script src="js/player.js?v=6"></script>
+  <script src="js/ui.js?v=6"></script>
+  <script src="js/main.js?v=6"></script>
+</body>
+</html>

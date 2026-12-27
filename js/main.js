@@ -1,0 +1,283 @@
+// Main Entry Point — Xinzhuang Rainy Night Open-World Web Game
+(function () {
+  function boot() {
+    if (typeof THREE === 'undefined') {
+      document.getElementById('start-screen').classList.add('hidden');
+      document.getElementById('load-error').classList.remove('hidden');
+      return;
+    }
+
+    const container = document.getElementById('game-container');
+    const scene = new THREE.Scene();
+
+    const camera = new THREE.PerspectiveCamera(
+      58,
+      window.innerWidth / window.innerHeight,
+      0.15,
+      360
+    );
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    container.appendChild(renderer.domElement);
+
+    // Initialize World, Weather, Traffic, Player, Audio, UI
+    const world = XZ.createWorld(scene);
+    const weather = XZ.createWeather(scene, world);
+    const traffic = XZ.createTraffic(scene, world);
+    const player = XZ.createPlayer(scene, camera, world);
+    const audio = XZ.createAudio();
+    const ui = XZ.createUI(world, player, traffic, audio, weather);
+
+    player.bindMouse(renderer.domElement);
+
+    let started = false;
+    let ambientThoughtTimer = 26;
+    let ambientThoughtIdx = 0;
+
+    // ---- Shared Actions ----
+    function handleInteract() {
+      const it = player.state.nearestInteractable;
+      if (!it || XZ.uiModalOpen) return;
+
+      if (it.cost && player.state.money < it.cost) {
+        ui.showMonologue(`摸了摸口袋只剩 NT$ ${player.state.money}，今晚還是先省點花吧。`, 4.5);
+        return;
+      }
+      if (it.cost) {
+        player.state.money -= it.cost;
+      }
+      if (it.warmthDelta) {
+        player.state.warmth = Math.min(100, player.state.warmth + it.warmthDelta);
+      }
+      if (it.drynessDelta) {
+        player.state.dryness = Math.min(100, player.state.dryness + it.drynessDelta);
+      }
+      if (it.itemName) {
+        player.state.holdingItem = {
+          name: it.itemName,
+          icon: it.itemIcon || '☕',
+          timer: 42,
+        };
+      }
+
+      if (it.sfx === '711') audio.play711Chime();
+      else if (it.sfx === 'cat') audio.playCatMeow();
+      else audio.playSoftChime(true);
+
+      if (it.thought) {
+        ui.showMonologue(it.thought, 7.5);
+      }
+    }
+
+    const actions = {
+      toggleUmbrella() {
+        const open = player.toggleUmbrella();
+        audio.playUmbrellaToggle(open);
+        ui.showMonologue(
+          open
+            ? '撐開超商透明傘，雨點立刻劈哩啪啦地打在傘面上。'
+            : '收起透明傘，冰涼的細雨落在臉頰與外套領口上。',
+          3.8
+        );
+      },
+      alignStreet() {
+        player.alignToStreet();
+        ui.showMonologue('已將前進方向對齊目前道路。', 2.2);
+      },
+      toggleRadio() {
+        const on = audio.toggleRadio();
+        ui.updateRadioIndicator(on);
+        ui.showMonologue(
+          on
+            ? '戴上耳機打開 89.9 FM 雨夜電台，柔和的電鋼琴聲混進雨聲裡。'
+            : '關掉耳機音樂，只留下新莊夜晚的雨聲與車流聲。',
+          4.0
+        );
+      },
+      cycleCamera() {
+        const mode = player.cycleCameraMode();
+        const names = ['第三人稱街景視角', '近距離電影視角', '第一人稱撐傘視角'];
+        ui.showMonologue(`切換視角：${names[mode]}`, 2.6);
+      },
+      selectWeatherPreset(id) {
+        const ws = weather.applyPreset(id);
+        // Auto fold umbrella in clear weather, auto open when switching into heavy rain/typhoon!
+        if (id === 'clear' && player.state.umbrellaOpen) {
+          player.toggleUmbrella();
+        } else if ((id === 'thunderstorm' || id === 'downpour' || id === 'typhoon') && !player.state.umbrellaOpen) {
+          player.toggleUmbrella();
+        }
+        if (started) {
+          const notes = {
+            clear: '雲層散去，抬頭看得見新莊夜空裡的星光與微風。',
+            drizzle: '細細的冬雨落了下來，柏油路面慢慢泛起反光。',
+            thunderstorm: '遠方天空劃過閃電，雷聲在運動公園上空轟隆滾過。',
+            downpour: '雨勢瞬間變成傾盆豪雨，傘面被敲得劈哩啪啦作響。',
+            snow: '霸王級寒流來襲，細白的雪花在新莊路燈與招牌下紛飛。',
+            typhoon: '強風豪雨橫掃街道，路樹劇烈搖晃，快找個騎樓避風吧！',
+          };
+          ui.showMonologue(notes[id] || `已切換天氣：${ws.name}`, 5.2);
+          if (id === 'thunderstorm' || id === 'typhoon') {
+            weather.triggerLightning(player.state, (intensity) => audio.playThunder(intensity));
+          }
+        }
+      },
+      setWeatherParam(key, val) {
+        weather.setParam(key, val);
+      },
+      triggerLightning() {
+        audio.init();
+        weather.triggerLightning(player.state, (intensity) => audio.playThunder(intensity));
+      },
+    };
+
+    ui.bindButtons(actions);
+
+    // ---- Keyboard Shortcuts ----
+    window.addEventListener('keydown', (e) => {
+      if (!started) return;
+      if (e.repeat) return;
+
+      if (e.code === 'KeyF') {
+        handleInteract();
+      } else if (e.code === 'KeyG') {
+        ui.toggleWeather();
+      } else if (e.code === 'KeyC') {
+        actions.alignStreet();
+      } else if (e.code === 'KeyU') {
+        actions.toggleUmbrella();
+      } else if (e.code === 'KeyV') {
+        actions.cycleCamera();
+      } else if (e.code === 'KeyR') {
+        actions.toggleRadio();
+      } else if (e.code === 'KeyM') {
+        ui.toggleMap();
+      } else if (e.code === 'KeyT') {
+        ui.togglePhone();
+      } else if (e.code === 'KeyH') {
+        ui.togglePhotoMode();
+      } else if (e.code === 'Escape') {
+        if (XZ.uiModalOpen) {
+          ui.toggleMap(true);
+          ui.togglePhone(true);
+          ui.toggleWeather(true);
+        }
+      }
+    });
+
+    // ---- Start Button ----
+    const startScreen = document.getElementById('start-screen');
+    document.getElementById('btn-start').addEventListener('click', () => {
+      started = true;
+      audio.init();
+      startScreen.classList.add('hidden');
+      ui.hudEl.classList.remove('hidden');
+      const ws = weather.state;
+      const startNotes = {
+        clear: '今晚是晴朗微風的新莊夜晚，抬頭（滑鼠上移或按 Z）就能看見繁星、月亮與飄動的夜雲。按 G 可隨時切換成雨雪或颱風。',
+        drizzle: '細雨輕輕落在新莊運動公園外圍，路面慢慢映出招牌倒影與積水。',
+        thunderstorm: '雷聲在夜空遠處滾動，撐緊透明傘沿著復興路一段慢慢走吧。',
+        downpour: '超大豪雨傾盆而下，路面很快積起大片水窪，可以隨時躲進騎樓避雨。',
+        snow: '罕見的新莊下雪夜，細雪飄落在人行道與陽光草坪上，慢慢積起一層白雪。',
+        typhoon: '強風豪雨橫掃街道，雲層飛快奔流、路樹劇烈搖晃，快靠向騎樓避風吧！',
+      };
+      ui.showMonologue(startNotes[ws.presetId] || '沿著新莊運動公園外圍慢慢走一圈吧，按 G 可隨時調整天氣。', 8.5);
+    });
+
+    // ---- Resize Handler ----
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // ---- Main Render & Simulation Loop ----
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+
+      const signalState = world.update(elapsed);
+
+      if (!started) {
+        const sweep = Math.sin(elapsed * 0.16) * 24;
+        camera.position.set(
+          98 + Math.cos(elapsed * 0.14) * 12,
+          7.2 + Math.sin(elapsed * 0.35) * 0.8,
+          -92 + Math.sin(elapsed * 0.14) * 6
+        );
+        // Slightly elevated horizon so title preview showcases glowing signs + drifting clouds + stars & moon!
+        camera.lookAt(14 + sweep, 14.5, -106);
+        weather.update(dt, elapsed, player.state);
+        traffic.update(dt, elapsed, signalState, player.state);
+        renderer.render(scene, camera);
+        return;
+      }
+
+      const weatherState = weather.update(dt, elapsed, player.state, {
+        onThunder: (intensity) => audio.playThunder(intensity),
+      });
+
+      player.update(dt, elapsed, weatherState, {
+        onFootstep: (inShelter, isRunning, isWet) => audio.playFootstep(inShelter, isRunning, isWet),
+        onDiscover: (disc) => {
+          audio.playSoftChime(true);
+          ui.showDiscoveryBanner(disc);
+        },
+      });
+
+      const nearestVehicleDist = traffic.update(dt, elapsed, signalState, player.state);
+      audio.updateAmbience(player.state, weatherState, nearestVehicleDist);
+      ui.update(dt);
+
+      // Periodic quiet poetic thoughts while strolling in the cold rain
+      if (!XZ.uiModalOpen) {
+        ambientThoughtTimer -= dt;
+        if (ambientThoughtTimer <= 0) {
+          ambientThoughtTimer = 42 + Math.random() * 20;
+          const thoughts = XZ.CONFIG.ambientThoughts;
+          ui.showMonologue(thoughts[ambientThoughtIdx % thoughts.length], 7.0);
+          ambientThoughtIdx++;
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    animate();
+  }
+
+  function safeBoot() {
+    try {
+      boot();
+    } catch (err) {
+      console.error('Game boot failed:', err);
+      const ss = document.getElementById('start-screen');
+      const le = document.getElementById('load-error');
+      if (ss) ss.classList.add('hidden');
+      if (le) {
+        le.classList.remove('hidden');
+        const box = le.querySelector('.error-box');
+        if (box) {
+          box.innerHTML = '<h2>啟動發生錯誤</h2><p style="margin-top:8px;color:#a6aab0;">' + String(err) + '</p><p style="margin-top:8px;color:#a6aab0;">請按 Cmd+Shift+R 清除快取後重新整理。</p>';
+        }
+      }
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', safeBoot);
+  } else {
+    safeBoot();
+  }
+})();
