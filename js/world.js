@@ -375,6 +375,12 @@ XZ.createWorld = function (scene) {
     plaque.position.set(0, 1.32, 0.48);
     g.add(base, plaque);
     worldGroup.add(g);
+    // Tight rotated colliders along the 45° park monument signboard so player cannot walk through it!
+    for (let d = -3.6; d <= 3.6; d += 1.44) {
+      const mx = 96 + Math.cos(Math.PI / 4) * d;
+      const mz = -79 - Math.sin(Math.PI / 4) * d;
+      addCollider(mx - 0.65, mx + 0.65, mz - 0.65, mz + 0.65);
+    }
     addWetReflection(96, -79, 10, 10, 'rgba(92,232,184,0.48)', 0.34);
   })();
 
@@ -1143,6 +1149,7 @@ XZ.createWorld = function (scene) {
 
     addGlowSprite(lx, h - 0.1, lz, isParkLamp ? 4.4 : 6.4, 'rgba(255,190,100,0.82)', 0.54);
     addWetReflection(lx, lz, isParkLamp ? 6.5 : 11, isParkLamp ? 6.5 : 11, 'rgba(255,175,80,0.58)', 0.35);
+    addCollider(x - 0.24, x + 0.24, z - 0.24, z + 0.24);
   }
 
   for (let z = -80; z <= 80; z += 32) {
@@ -1201,6 +1208,7 @@ XZ.createWorld = function (scene) {
 
       if (c.axis === 'EW') g.rotation.y = Math.PI / 2;
       worldGroup.add(g);
+      addCollider(c.x - 0.28, c.x + 0.28, c.z - 0.28, c.z + 0.28);
       trafficLights.push({ axis: c.axis, redMat, yelMat, grnMat, refl });
     });
   }
@@ -1251,6 +1259,7 @@ XZ.createWorld = function (scene) {
     g.add(pit);
 
     worldGroup.add(g);
+    addCollider(x - 0.42 * s, x + 0.42 * s, z - 0.42 * s, z + 0.42 * s);
     trees.push({ group: g, phase: (x * 0.17 + z * 0.23) });
   }
 
@@ -1605,6 +1614,18 @@ XZ.createWorld = function (scene) {
       addLocalCollider(-width / 2, -2.4, wallZ - 0.25, wallZ + 0.25);                   // Front-left glass
       addLocalCollider(2.4, width / 2, wallZ - 0.25, wallZ + 0.25);                     // Front-right glass
       addLocalCollider(-3.8, 3.8, -4.3, -3.15);                                         // Service counter
+      // Side shelves / showcases / tables colliders (keeping wide center aisle 100% open!)
+      if (iType === 'convenience' || iType === 'drugstore' || iType === 'foodshop' || iType === 'optical') {
+        addLocalCollider(-6.8, -4.9, -2.5, 2.1);
+        addLocalCollider(4.9, 6.8, -2.5, 2.1);
+      } else if (iType === 'gingerduck' || iType === 'soymilk' || iType === 'cafe' || iType === 'ramen') {
+        addLocalCollider(-6.7, -4.5, -2.0, 2.1);
+        addLocalCollider(4.5, 6.7, -2.0, 2.1);
+      } else if (iType === 'lottery') {
+        addLocalCollider(-6.6, -3.8, -0.5, 0.9);
+      } else if (iType === 'drinks') {
+        addLocalCollider(-6.7, -5.3, -1.6, 2.0);
+      }
 
       // Register entire interior room as a warm indoor shelter!
       addLocalShelter(-width / 2 + 0.5, width / 2 - 0.5, -depth / 2 + 0.5, wallZ + 0.2, `${shop.name} 店內`);
@@ -1662,6 +1683,7 @@ XZ.createWorld = function (scene) {
       const p = new THREE.Mesh(new THREE.BoxGeometry(0.75, groundH, 0.75), pillarMat);
       p.position.set(px, groundH / 2, frontZ);
       group.add(p);
+      addLocalCollider(px - 0.4, px + 0.4, frontZ - 0.4, frontZ + 0.4);
     });
 
     const ceilLight = new THREE.Mesh(
@@ -2077,12 +2099,14 @@ XZ.createWorld = function (scene) {
     side.position.y = 0.5;
     hy.add(body, cap, side);
     worldGroup.add(hy);
+    addCollider(hx - 0.24, hx + 0.24, hz - 0.24, hz + 0.24);
   });
 
   [[92, -84.5], [16, -84.5], [-46, -84.5], [104.5, -2], [-104.5, 2], [30, 84.5]].forEach(([bx, bz]) => {
     const bin = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.88, 0.48), binMat);
     bin.position.set(bx, 0.6, bz);
     worldGroup.add(bin);
+    addCollider(bx - 0.52, bx + 0.52, bz - 0.32, bz + 0.32);
   });
 
   // Stainless Steel Park Entrance Bollards (不鏽鋼阻車柱) at main park entrances
@@ -2092,25 +2116,30 @@ XZ.createWorld = function (scene) {
     const b2 = b1.clone();
     b2.position.set(103.5, 0.58, -18 + off);
     worldGroup.add(b1, b2);
+    addCollider(off - 0.14, off + 0.14, -83.64, -83.36);
+    addCollider(103.36, 103.64, -18 + off - 0.14, -18 + off + 0.14);
   });
 
-  // Realistic Parked 125cc Taiwanese Scooters (using XZ.Vehicles.createScooter — wheels, mirrors, plates, floorboard!)
+  // Realistic Parked 125cc Taiwanese Scooters (with solid colliders so player can't walk through parked scooters!)
   const scooterColors = [0x1c2d4a, 0x8a1f24, 0xd8dee6, 0x2c3642, 0x204d3e];
   for (let i = 0; i < 6; i++) {
     const scW = Veh.createScooter({ withRider: false, colorHex: scooterColors[i % scooterColors.length] });
     scW.position.set(-130.5, 0.16, -2 + i * 2.2);
     scW.rotation.y = Math.PI / 2 - 0.15;
     worldGroup.add(scW);
+    addCollider(-131.4, -129.6, -2 + i * 2.2 - 0.42, -2 + i * 2.2 + 0.42);
 
     const scE = Veh.createScooter({ withRider: false, colorHex: scooterColors[(i + 2) % scooterColors.length] });
     scE.position.set(130.5, 0.16, -32 + i * 2.3);
     scE.rotation.y = -Math.PI / 2 + 0.12;
     worldGroup.add(scE);
+    addCollider(129.6, 131.4, -32 + i * 2.3 - 0.42, -32 + i * 2.3 + 0.42);
 
     const scN = Veh.createScooter({ withRider: false, colorHex: scooterColors[(i + 1) % scooterColors.length] });
     scN.position.set(-64 + i * 2.3, 0.16, -110.5);
     scN.rotation.y = 0.12;
     worldGroup.add(scN);
+    addCollider(-64 + i * 2.3 - 0.42, -64 + i * 2.3 + 0.42, -111.4, -109.6);
   }
 
   // YouBike 2.0 Station
@@ -2137,6 +2166,7 @@ XZ.createWorld = function (scene) {
       bike.add(w1, w2, frame, basket);
       worldGroup.add(bike);
     }
+    addCollider(ux - 0.85, ux + 0.95, uz - 0.55, uz + 5 * 1.45 + 0.55);
     interactables.push({
       id: 'youbike_dock',
       x: ux, z: uz + 3.5, radius: 4.5,
@@ -2169,6 +2199,13 @@ XZ.createWorld = function (scene) {
     board.position.set(2.1, 1.45, -0.82);
     g.add(board);
     worldGroup.add(g);
+    // Solid collider for bus shelter back glass wall & LED route signboard (front waiting area stays open!)
+    const bCos = Math.cos(rotY), bSin = Math.sin(rotY);
+    const bp1x = x + (-2.9) * bCos + (-1.1) * bSin;
+    const bp1z = z - (-2.9) * bSin + (-1.1) * bCos;
+    const bp2x = x + (2.9) * bCos + (-0.75) * bSin;
+    const bp2z = z - (2.9) * bSin + (-0.75) * bCos;
+    addCollider(Math.min(bp1x, bp2x), Math.max(bp1x, bp2x), Math.min(bp1z, bp2z), Math.max(bp1z, bp2z));
     addGlowSprite(x, 2.2, z, 4.5, 'rgba(170,220,255,0.68)', 0.45);
     addShelter(x - 2.6, x + 2.6, z - 2.6, z + 2.6, stationName + '候車亭');
     interactables.push({
@@ -2192,6 +2229,7 @@ XZ.createWorld = function (scene) {
     sign.position.set(106, 3.3, 86);
     sign.rotation.y = -Math.PI / 4;
     worldGroup.add(pole, sign);
+    addCollider(105.7, 106.3, 85.7, 86.3);
   })();
 
   // Sheltering Orange Cat (和興街躲雨胖橘貓)
@@ -2245,6 +2283,8 @@ XZ.createWorld = function (scene) {
     back.position.set(0, 0.76, -0.26);
     bg.add(seat, back);
     worldGroup.add(bg);
+    if (Math.abs(ry) < 0.2) addCollider(bx - 1.15, bx + 1.15, bz - 0.38, bz + 0.38);
+    else addCollider(bx - 0.38, bx + 0.38, bz - 1.15, bz + 1.15);
   });
 
   // ================= 6B. DYNAMIC STANDING RAIN PUDDLES (積水窪) & ACCUMULATING 3D SNOW COVER (積雪) =================

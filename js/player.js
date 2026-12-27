@@ -309,7 +309,10 @@ XZ.createPlayer = function (scene, camera, world) {
   let snapYawTarget = null;
   let snapPitchTarget = null;
 
-  window.addEventListener('keydown', (e) => { keys[e.code] = true; });
+  window.addEventListener('keydown', (e) => {
+    if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) return;
+    keys[e.code] = true;
+  });
   window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
   function bindMouse(domElement) {
@@ -516,8 +519,9 @@ XZ.createPlayer = function (scene, camera, world) {
         const nextX = state.x + dirX * speed * dt;
         const nextZ = state.z + dirZ * speed * dt;
 
-        if (!world.isBlocked(nextX, state.z, 0.45)) state.x = nextX;
-        if (!world.isBlocked(state.x, nextZ, 0.45)) state.z = nextZ;
+        const npcBlocked = (tx, tz) => Boolean(callbacks && callbacks.isBlockedByNpc && callbacks.isBlockedByNpc(tx, tz, 0.86));
+        if (!world.isBlocked(nextX, state.z, 0.45) && !npcBlocked(nextX, state.z)) state.x = nextX;
+        if (!world.isBlocked(state.x, nextZ, 0.45) && !npcBlocked(state.x, nextZ)) state.z = nextZ;
 
         const targetFacing = state.cameraMode === 2 ? state.camYaw : Math.atan2(-dirX, -dirZ);
         state.facingYaw = lerpAngle(state.facingYaw, targetFacing, Math.min(1, dt * 10));
@@ -674,20 +678,21 @@ XZ.createPlayer = function (scene, camera, world) {
         bestDist = d;
       }
     }
-    // Also detect nearby talkable pedestrians / park NPCs / stadium fans!
+    // Also detect nearby talkable pedestrians / park NPCs / stadium fans (prioritized over huge ambient zones!)
     if (callbacks && callbacks.getNearestNpc) {
-      const nearNpc = callbacks.getNearestNpc(state.x, state.z, 3.8);
+      const nearNpc = callbacks.getNearestNpc(state.x, state.z, 4.6);
       if (nearNpc) {
         const nd = Math.hypot(state.x - nearNpc.x, state.z - nearNpc.z);
-        if (!best || (!isInsideShop && nd < bestDist)) {
+        const bestIsLargeZone = best && best.radius >= 7.0;
+        if (!best || (!isInsideShop && (nd < bestDist || bestIsLargeZone))) {
           best = {
             id: 'npc_' + nearNpc.id,
             actionType: 'npc_talk',
             npc: nearNpc,
             x: nearNpc.x,
             z: nearNpc.z,
-            radius: 3.8,
-            prompt: `與 ${nearNpc.displayName}（${nearNpc.roleLabel}）交談`,
+            radius: 4.6,
+            prompt: `與 ${nearNpc.displayName}（${nearNpc.roleLabel}）交談（按 F 或點擊）`,
           };
         }
       }

@@ -44,13 +44,41 @@ XZ.createUI = function (world, player, traffic, audio, weather) {
   const dialogModal = document.getElementById('dialog-modal');
   const dialogKicker = document.getElementById('dialog-kicker');
   const dialogTitle = document.getElementById('dialog-title');
-  const dialogSpeech = document.getElementById('dialog-speech');
+  const dialogChatLog = document.getElementById('dialog-chat-log');
   const dialogWallet = document.getElementById('dialog-wallet');
   const dialogStatusNote = document.getElementById('dialog-status-note');
   const dialogOptions = document.getElementById('dialog-options');
+  const dialogInputForm = document.getElementById('dialog-input-form');
+  const dialogInput = document.getElementById('dialog-input');
   const phoneChecklist = document.getElementById('phone-checklist');
   const phoneDiscCount = document.getElementById('phone-disc-count');
   let onDialogCloseCb = null;
+  let onDialogSendCb = null;
+
+  function appendChatMsg(speaker, text, isPlayer) {
+    if (!dialogChatLog) return;
+    const div = document.createElement('div');
+    div.className = 'chat-msg' + (isPlayer ? ' player' : '');
+    const sp = document.createElement('span');
+    sp.className = 'chat-speaker';
+    sp.textContent = speaker;
+    const body = document.createElement('span');
+    body.textContent = text;
+    div.appendChild(sp);
+    div.appendChild(body);
+    dialogChatLog.appendChild(div);
+    dialogChatLog.scrollTop = dialogChatLog.scrollHeight;
+  }
+
+  if (dialogInputForm) {
+    dialogInputForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val = dialogInput ? dialogInput.value.trim() : '';
+      if (!val || !onDialogSendCb) return;
+      dialogInput.value = '';
+      onDialogSendCb(val);
+    });
+  }
 
   // Weather slider elements
   const slRain = document.getElementById('sl-rain');
@@ -121,6 +149,9 @@ XZ.createUI = function (world, player, traffic, audio, weather) {
   function closeDialog() {
     if (!dialogModal) return;
     dialogModal.classList.add('hidden');
+    onDialogSendCb = null;
+    if (dialogInputForm) dialogInputForm.classList.add('hidden');
+    if (dialogInput) dialogInput.blur();
     if (onDialogCloseCb) {
       const cb = onDialogCloseCb;
       onDialogCloseCb = null;
@@ -137,9 +168,13 @@ XZ.createUI = function (world, player, traffic, audio, weather) {
     if (document.pointerLockElement) document.exitPointerLock();
 
     onDialogCloseCb = (handlers && handlers.onClose) || null;
+    onDialogSendCb = null;
+    if (dialogInputForm) dialogInputForm.classList.add('hidden');
+
     dialogKicker.textContent = `${shopData.category} · 店內互動`;
     dialogTitle.textContent = `${shopData.name} — ${shopData.clerkTitle} ${shopData.clerkName}`;
-    dialogSpeech.textContent = `「${shopData.greeting}」`;
+    if (dialogChatLog) dialogChatLog.innerHTML = '';
+    appendChatMsg(`${shopData.clerkTitle} ${shopData.clerkName}`, `「${shopData.greeting}」`, false);
     dialogWallet.textContent = `目前零錢：NT$ ${player.state.money}`;
     dialogStatusNote.textContent = `體溫 ${Math.round(player.state.warmth)}% · 乾爽 ${Math.round(player.state.dryness)}%`;
 
@@ -155,8 +190,9 @@ XZ.createUI = function (world, player, traffic, audio, weather) {
         const priceStr = item.cost > 0 ? `NT$ ${item.cost}` : '免費服務';
         btn.innerHTML = `<span>${item.label}</span><span class="dialog-opt-price ${item.cost === 0 ? 'free' : ''}">${priceStr}</span>`;
         btn.addEventListener('click', () => {
+          appendChatMsg('你', `我要點「${item.label}」`, true);
           const resultMsg = handlers && handlers.onSelectItem ? handlers.onSelectItem(shopData, item) : item.note;
-          dialogSpeech.textContent = resultMsg;
+          appendChatMsg(`${shopData.clerkTitle} ${shopData.clerkName}`, resultMsg, false);
           renderMenu();
         });
         dialogOptions.appendChild(btn);
@@ -166,8 +202,9 @@ XZ.createUI = function (world, player, traffic, audio, weather) {
       chatBtn.className = 'dialog-opt-btn secondary';
       chatBtn.innerHTML = `<span>跟${shopData.clerkName}聊聊天</span><span class="dialog-opt-price">閒聊</span>`;
       chatBtn.addEventListener('click', () => {
+        appendChatMsg('你', '生意好嗎？這附近有什麼好逛的？', true);
         const lines = shopData.chatLines || ['歡迎有空常來新莊運動公園附近逛逛喔！'];
-        dialogSpeech.textContent = `「${lines[chatIdx % lines.length]}」`;
+        appendChatMsg(`${shopData.clerkTitle} ${shopData.clerkName}`, `「${lines[chatIdx % lines.length]}」`, false);
         chatIdx++;
       });
       dialogOptions.appendChild(chatBtn);
@@ -189,38 +226,50 @@ XZ.createUI = function (world, player, traffic, audio, weather) {
     dialogKicker.textContent = `${npc.roleLabel} · 街頭交談`;
     dialogTitle.textContent = npc.displayName;
     dialogWallet.textContent = `目前天氣：${weatherState ? weatherState.name : '晴朗'}`;
-    dialogStatusNote.textContent = '按 ESC 結束交談';
+    dialogStatusNote.textContent = '可點按鈕或直接輸入文字對話 · ESC 離開';
 
-    let lineIdx = 0;
+    let turnCount = 0;
+    const npcSpeaker = `${npc.displayName}（${npc.roleLabel}）`;
     const getLine = (idx) => (handlers && handlers.getLine ? handlers.getLine(npc, idx) : '你好啊！');
-    dialogSpeech.textContent = `「${getLine(lineIdx++)}」`;
+    const getReply = (text) => (handlers && handlers.getReply ? handlers.getReply(npc, text, turnCount++) : getLine(turnCount++));
+
+    if (dialogChatLog) dialogChatLog.innerHTML = '';
+    appendChatMsg(npcSpeaker, `「${getLine(0)}」`, false);
+
+    function sayToNpc(userText) {
+      appendChatMsg('你', userText, true);
+      const reply = getReply(userText);
+      appendChatMsg(npcSpeaker, `「${reply}」`, false);
+      if (handlers && handlers.onReplySfx) handlers.onReplySfx();
+    }
+
+    onDialogSendCb = sayToNpc;
+    if (dialogInputForm) dialogInputForm.classList.remove('hidden');
 
     dialogOptions.innerHTML = '';
 
-    const nextBtn = document.createElement('button');
-    nextBtn.className = 'dialog-opt-btn';
-    nextBtn.innerHTML = '<span>再多聊一句</span><span class="dialog-opt-price">對話</span>';
-    nextBtn.addEventListener('click', () => {
-      dialogSpeech.textContent = `「${getLine(lineIdx++)}」`;
-    });
-    dialogOptions.appendChild(nextBtn);
+    const greetBtn = document.createElement('button');
+    greetBtn.className = 'dialog-opt-btn';
+    greetBtn.innerHTML = '<span>打招呼：「晚安！今晚天氣真特別」</span><span class="dialog-opt-price">對話</span>';
+    greetBtn.addEventListener('click', () => sayToNpc('晚安！今晚天氣真特別，你也在散步嗎？'));
+    dialogOptions.appendChild(greetBtn);
 
     const recBtn = document.createElement('button');
     recBtn.className = 'dialog-opt-btn';
-    recBtn.innerHTML = '<span>問問附近有哪間店可以走進去逛？</span><span class="dialog-opt-price">在地推薦</span>';
-    recBtn.addEventListener('click', () => {
-      const shops = world.walkInShops || [];
-      if (shops.length > 0) {
-        const pick = shops[Math.floor(Math.random() * shops.length)];
-        dialogSpeech.textContent = `「推薦你去${pick.road}上的『${pick.name}』（${pick.category}）！門是開著的可以直接走進去跟店員互動喔，或者也可以去和興街走進新莊棒球場看比賽！」`;
-      }
-    });
+    recBtn.innerHTML = '<span>問問：「附近有哪間商店可以走進去逛？」</span><span class="dialog-opt-price">在地推薦</span>';
+    recBtn.addEventListener('click', () => sayToNpc('請問附近有哪間商店可以走進去逛？'));
     dialogOptions.appendChild(recBtn);
+
+    const stadiumBtn = document.createElement('button');
+    stadiumBtn.className = 'dialog-opt-btn';
+    stadiumBtn.innerHTML = '<span>問問：「新莊棒球場現在有比賽嗎？」</span><span class="dialog-opt-price">球場情報</span>';
+    stadiumBtn.addEventListener('click', () => sayToNpc('新莊棒球場現在有人在打棒球比賽嗎？'));
+    dialogOptions.appendChild(stadiumBtn);
 
     if (npc.role === 'jogger' && handlers && handlers.onJoinTrackJog) {
       const jogBtn = document.createElement('button');
       jogBtn.className = 'dialog-opt-btn';
-      jogBtn.innerHTML = '<span>好啊！一起在田徑場跑幾圈</span><span class="dialog-opt-price free">加入夜跑</span>';
+      jogBtn.innerHTML = '<span>「好啊！一起在田徑場跑幾圈」</span><span class="dialog-opt-price free">加入夜跑</span>';
       jogBtn.addEventListener('click', () => {
         closeDialog();
         handlers.onJoinTrackJog();
@@ -234,7 +283,8 @@ XZ.createUI = function (world, player, traffic, audio, weather) {
       cheerBtn.innerHTML = '<span>一起為場上球員大聲加油！</span><span class="dialog-opt-price free">加油應援</span>';
       cheerBtn.addEventListener('click', () => {
         handlers.onCheerStadium();
-        dialogSpeech.textContent = '「悍將加油！安打全壘打！！現場看球就是要這樣吼才過癮啊！」';
+        appendChatMsg('你', '悍將加油！！安打全壘打！', true);
+        appendChatMsg(npcSpeaker, '「太棒了！！現場看球就是要這樣吼才過癮啊！」', false);
       });
       dialogOptions.appendChild(cheerBtn);
     }
@@ -571,6 +621,12 @@ XZ.createUI = function (world, player, traffic, audio, weather) {
     document.getElementById('weather-btn-close').addEventListener('click', () => toggleWeather(true));
     const dlgClose = document.getElementById('dialog-btn-close');
     if (dlgClose) dlgClose.addEventListener('click', closeDialog);
+    if (interactPrompt && actions.interact) {
+      interactPrompt.addEventListener('click', (e) => {
+        e.stopPropagation();
+        actions.interact();
+      });
+    }
     document.getElementById('phone-btn-radio').addEventListener('click', actions.toggleRadio);
     document.getElementById('phone-btn-umbrella').addEventListener('click', actions.toggleUmbrella);
     document.getElementById('btn-test-lightning').addEventListener('click', actions.triggerLightning);

@@ -112,6 +112,8 @@
         npcs.setTalkingNpc(it.npc, player.state.x, player.state.z);
         ui.openNpcDialog(it.npc, weather.state, {
           getLine: (npc, idx) => npcs.getDialogueForNPC(npc, weather.state, idx),
+          getReply: (npc, text, turn) => npcs.getReplyForMessage(npc, text, weather.state, turn),
+          onReplySfx: () => audio.playSoftChime(false),
           onJoinTrackJog: () => {
             if (!player.state.trackJogging) player.toggleTrackJog();
             ui.showMonologue('跟跑友擊掌後直接加入新莊田徑場紅土跑道夜跑！', 5.0);
@@ -158,6 +160,7 @@
     }
 
     const actions = {
+      interact: handleInteract,
       toggleRun() {
         const on = player.toggleRunMode();
         ui.showMonologue(
@@ -235,10 +238,22 @@
       if (!started) return;
       if (e.repeat) return;
 
+      const isTyping = document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA');
+      if (e.code === 'Escape') {
+        if (XZ.uiModalOpen) {
+          ui.closeDialog();
+          ui.toggleMap(true);
+          ui.togglePhone(true);
+          ui.toggleWeather(true);
+        }
+        return;
+      }
+      if (isTyping) return;
+
       if (e.code === 'Space') {
         e.preventDefault();
         actions.toggleRun();
-      } else if (e.code === 'KeyF') {
+      } else if (e.code === 'KeyF' || e.key === 'f' || e.key === 'F' || (e.code === 'Enter' && !XZ.uiModalOpen && player.state.nearestInteractable)) {
         handleInteract();
       } else if (e.code === 'KeyG') {
         ui.toggleWeather();
@@ -256,13 +271,6 @@
         ui.togglePhone();
       } else if (e.code === 'KeyH') {
         ui.togglePhotoMode();
-      } else if (e.code === 'Escape') {
-        if (XZ.uiModalOpen) {
-          ui.closeDialog();
-          ui.toggleMap(true);
-          ui.togglePhone(true);
-          ui.toggleWeather(true);
-        }
       }
     });
 
@@ -327,6 +335,7 @@
 
       player.update(dt, elapsed, weatherState, {
         getNearestNpc: (px, pz, maxD) => npcs.getNearestTalkable(px, pz, maxD),
+        isBlockedByNpc: (px, pz, minD) => npcs.isBlockedByNpc(px, pz, minD),
         onFootstep: (inShelter, isRunning, isWet) => audio.playFootstep(inShelter, isRunning, isWet),
         onDiscover: (disc) => {
           audio.playSoftChime(true);
@@ -339,7 +348,7 @@
       });
 
       const nearestVehicleDist = traffic.update(dt, elapsed, signalState, player.state);
-      npcs.update(dt, elapsed, weatherState);
+      npcs.update(dt, elapsed, weatherState, player.state);
       audio.updateAmbience(player.state, weatherState, nearestVehicleDist);
       ui.update(dt);
 

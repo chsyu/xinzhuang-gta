@@ -745,6 +745,82 @@ XZ.createNPCs = function (scene, world) {
     return combined[(lineIdx || 0) % combined.length];
   }
 
+  // Contextual reply engine when the player says or types something to a pedestrian!
+  function getReplyForMessage(npc, userText, weatherState, turnCount) {
+    const t = String(userText || '').trim();
+    const ws = weatherState || { rain: 0, snow: 0, wind: 0.15, temp: 19 };
+    const isTyphoon = ws.wind >= 0.78 && ws.rain >= 0.45;
+    const isSnow = ws.snow >= 0.2 && ws.rain < 0.25;
+    const isRain = !isTyphoon && ws.rain >= 0.1;
+
+    if (/你好|哈囉|嗨|晚安|早安|安安|hi|hello/i.test(t)) {
+      if (isSnow) return `晚安你好！剛還在驚呼新莊竟然下雪，你也出來賞雪散步嗎？`;
+      if (isRain || isTyphoon) return `晚安你好！外面風雨不小，記得撐好傘或進旁邊騎樓、店裡避一下喔！`;
+      return `嗨！晚安呀！今晚新莊微風很涼爽，很適合繞運動公園慢慢走。`;
+    }
+    if (/棒球|球場|比賽|富邦|悍將|全壘打|球賽/.test(t)) {
+      return `新莊棒球場今晚正在打七局下，富邦悍將 5 比 3 領先！從和興街西側入口或復興路北側入口都可以直接走進去現場看球員比賽喔！`;
+    }
+    if (/刮刮樂|彩券|樂透|運彩|發財|中獎/.test(t)) {
+      return `復興路一段東邊那間「台灣彩券」門是開著的！走進去跟麗華姐買張刮刮樂可以現場抽獎，手氣好能贏回 500 元喔！`;
+    }
+    if (/眼鏡|寶島|洗眼鏡|視力/.test(t)) {
+      return `中華路一段上的「寶島眼鏡」可以直接走進去！林師傅人超好，還會免費幫你超音波洗眼鏡跟測 C 字表視力喔。`;
+    }
+    if (/薑母鴨|火鍋|湯|暖|冷|寒流/.test(t)) {
+      return `冷的話強烈推薦走進復興路一段的「霸味薑母鴨」，或是和興街的「北風深夜拉麵」、公園路「永和豆漿大王」，喝碗熱湯全身馬上暖起來！`;
+    }
+    if (/吃|餓|宵夜|豆漿|拉麵|食品|鹹光餅|零食|伴手禮/.test(t)) {
+      return `肚子餓的話這附近選擇超多：公園路有「永和豆漿大王」跟賣鹹光餅的「新莊百年食品行」，復興路有「霸味薑母鴨」，和興街有「7-11」跟「北風深夜拉麵」，全都可以走進去點餐！`;
+    }
+    if (/飲料|奶茶|珍奶|波霸|五十嵐|50嵐|咖啡|路易莎|喝/.test(t)) {
+      return `復興路一段上就有「五十嵐 50嵐」和「路易莎咖啡」，門都是開著的，可以直接走進去跟店員點熱波霸奶茶或莊園拿鐵！`;
+    }
+    if (/藥妝|康是美|暖暖包|護唇膏|超商|7-11|711|便利商店/.test(t)) {
+      return `中華路一段有「康是美藥妝店」、和興街有「7-ELEVEN 便利商店」，走進去都可以買發熱暖暖包、關東煮跟熱咖啡喔！`;
+    }
+    if (/跑|運動|田徑|籃球|網球|公園/.test(t)) {
+      return `新莊運動公園設施超齊全！東北角田徑場可以跟大家一起夜跑，公園路旁有戶外籃球場跟國民運動中心，和興街旁有網球場，東南邊還有景觀湖木橋！`;
+    }
+    if (/天氣|下雨|雨|下雪|雪|颱風|風|月亮|星/.test(t)) {
+      if (isTyphoon) return `現在風力真的超強，我剛才都快站不穩了！你可以按 G 調整天氣，或是先進旁邊 10 間商店躲風避雨。`;
+      if (isSnow) return `新莊下雪真的百年難得一見！草地跟路邊都積雪了，抬頭看夜空飄雪超美的。`;
+      if (isRain) return `台北盆地的冬雨就是這麼濕冷，不過撐傘看著濕柏油路上的招牌倒影其實很有氣氛！`;
+      return `今晚晴朗少雲，抬頭（滑鼠上移或按 Z）就能看到整片繁星跟大月亮喔！`;
+    }
+    if (/店|推薦|逛|哪裡|去哪/.test(t)) {
+      const shops = world.walkInShops || [];
+      if (shops.length > 0) {
+        const pick = shops[(npc.id + (turnCount || 0)) % shops.length];
+        return `推薦你走進${pick.road}的「${pick.name}」（${pick.category}）看看！按 M 打開全圖，橘色方塊標示的 10 家店全部都能直接走進去跟店員互動！`;
+      }
+    }
+    return getDialogueForNPC(npc, weatherState, (turnCount || 0) + 1);
+  }
+
+  // Solid cylinder check against ALL pedestrians & baseball players so player can NEVER clip through NPCs!
+  function isBlockedByNpc(px, pz, minDist) {
+    const rad = minDist || 0.86;
+    const radSq = rad * rad;
+    for (let i = 0; i < npcs.length; i++) {
+      const n = npcs[i];
+      const dx = px - n.x;
+      const dz = pz - n.z;
+      if (dx * dx + dz * dz < radSq) return true;
+    }
+    if (baseballGame.active) {
+      const bpList = [baseballGame.pitcher, baseballGame.catcher, baseballGame.batter, baseballGame.runner].concat(baseballGame.fielders);
+      for (let i = 0; i < bpList.length; i++) {
+        const bp = bpList[i];
+        if (!bp || !bp.parts) continue;
+        const dx = px - bp.parts.group.position.x;
+        const dz = pz - bp.parts.group.position.z;
+        if (dx * dx + dz * dz < radSq) return true;
+      }
+    }
+    return false;
+  }
+
   // ================= 6. HELPER: MOVE NPC TOWARD TARGET =================
   function moveToward(npc, tx, tz, speed, dt) {
     const dx = tx - npc.x;
@@ -769,7 +845,7 @@ XZ.createNPCs = function (scene, world) {
   }
 
   // ================= 7. MAIN FRAME UPDATE & WEATHER REACTION STATE MACHINE =================
-  function update(dt, elapsedTime, weatherState) {
+  function update(dt, elapsedTime, weatherState, playerPos) {
     const ws = weatherState || { rain: 0, snow: 0, wind: 0.14, windGust: 0.14, temp: 19 };
     const rain = ws.rain || 0;
     const snow = ws.snow || 0;
@@ -826,6 +902,8 @@ XZ.createNPCs = function (scene, world) {
       let leaningIntoWind = false;
       let sheltering = false;
       const isTalkingToPlayer = n.id === talkingNpcId;
+      const distToPlayer = playerPos ? Math.hypot(n.x - playerPos.x, n.z - playerPos.z) : 999;
+      const yieldingToPlayer = !isTalkingToPlayer && (n.role === 'street' || n.role === 'park') && distToPlayer < 1.35;
 
       if (isTalkingToPlayer) {
         // Pause cleanly, turn smoothly toward the player, and wave gently while chatting!
@@ -833,6 +911,11 @@ XZ.createNPCs = function (scene, world) {
         showUmbrella = n.hasUmbrella && (isLightRain || isHeavyRain || isTyphoon);
         const targetYaw = Math.atan2(talkingPlayerX - n.x, talkingPlayerZ - n.z);
         n.yaw = targetYaw;
+      } else if (yieldingToPlayer) {
+        // Politely stop and face player instead of walking straight through the player's body!
+        moving = false;
+        showUmbrella = n.hasUmbrella && (isLightRain || isHeavyRain || isTyphoon);
+        n.yaw = Math.atan2(playerPos.x - n.x, playerPos.z - n.z);
       } else if (n.role === 'stadium') {
         // Stationary welcoming stadium fan / staff near open entrances
         moving = false;
@@ -1132,6 +1215,8 @@ XZ.createNPCs = function (scene, world) {
     getNearestTalkable,
     setTalkingNpc,
     getDialogueForNPC,
+    getReplyForMessage,
+    isBlockedByNpc,
     update,
   };
 };

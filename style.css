@@ -557,6 +557,12 @@ kbd {
   font-size: 16px;
   font-weight: 600;
   color: var(--ink);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+#interact-prompt:hover {
+  background: var(--surface-subtle);
 }
 
 .action-key {
@@ -955,13 +961,81 @@ kbd {
   margin-top: 2px;
 }
 
-.dialog-speech {
+.dialog-chat-log {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 210px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.chat-msg {
+  padding: 10px 14px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--ink);
   background: var(--surface-subtle);
   border-left: 3px solid var(--accent);
-  padding: 13px 16px;
-  font-size: 16px;
-  line-height: 1.65;
+}
+
+.chat-msg.player {
+  background: #1a2129;
+  border-left: none;
+  border-right: 3px solid #6b7685;
+  text-align: right;
+  color: #dfe3e8;
+}
+
+.chat-speaker {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+  margin-bottom: 3px;
+}
+
+.chat-msg.player .chat-speaker {
+  color: var(--ink-dim);
+}
+
+.dialog-input-row {
+  display: flex;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.dialog-input-row input {
+  flex: 1;
+  background: #0f1114;
+  border: 1px solid var(--line);
   color: var(--ink);
+  font-family: inherit;
+  font-size: 14px;
+  padding: 9px 12px;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.dialog-input-row input:focus {
+  border-color: var(--accent);
+}
+
+.dialog-send-btn {
+  cursor: pointer;
+  background: var(--accent);
+  color: #141619;
+  border: none;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 9px 18px;
+}
+
+.dialog-send-btn:hover {
+  background: var(--accent-hover);
 }
 
 .dialog-meta-bar {
