@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>新莊雨夜漫遊 — 新北市新莊運動公園</title>
-  <link rel="stylesheet" href="style.css?v=10" />
+  <link rel="stylesheet" href="style.css?v=11" />
 </head>
 <body>
   <!-- Three.js 3D Viewport (Sole Visual Protagonist) -->
@@ -172,12 +172,12 @@
             <li><span class="lg-sq shop"></span>可互動店家與避雨點</li>
             <li><span class="lg-sq vehicle"></span>行駛中車輛</li>
           </ul>
-          <h3>周邊路段</h3>
+          <h3>周邊路段與 10 家可進入商店</h3>
           <div class="road-notes">
-            <div><strong>北側 · 復興路一段</strong><br />珍品鴨肉、霸味薑母鴨、狂一鍋、棒球場、陽光草坪、田徑場</div>
-            <div><strong>東側 · 中華路一段</strong><br />新莊體育館、忠將蔥蔬餅、阿亮鹹酥雞、麥當當、往捷運新莊站</div>
-            <div><strong>南側 · 公園路</strong><br />國民運動中心、戶外籃球場、永和豆漿、24H 自助洗衣、景觀湖</div>
-            <div><strong>西側 · 和興街</strong><br />新莊棒球場大門、戶外網球場、和興熱豆花、躲雨橘貓</div>
+            <div><strong>北側 · 復興路一段</strong><br />可入內：路易莎咖啡、五十嵐、霸味薑母鴨、台灣彩券行｜公園：新莊棒球場(可進場看比賽)、田徑場</div>
+            <div><strong>東側 · 中華路一段</strong><br />可入內：康是美藥妝、寶島眼鏡｜公園：新莊體育館</div>
+            <div><strong>南側 · 公園路</strong><br />可入內：永和豆漿大王、新莊百年食品行｜公園：國民運動中心、戶外籃球場、景觀湖</div>
+            <div><strong>西側 · 和興街</strong><br />可入內：7-ELEVEN、北風深夜拉麵｜公園：新莊棒球場主入口、戶外網球場</div>
           </div>
         </aside>
       </div>
@@ -264,6 +264,26 @@
     </div>
   </div>
 
+  <!-- Interactive Dialogue & Walk-In Shop Clerk Menu Modal -->
+  <div id="dialog-modal" class="hidden">
+    <div class="dialog-panel">
+      <div class="drawer-header">
+        <div>
+          <div class="drawer-loc" id="dialog-kicker">商店互動</div>
+          <div class="dialog-title" id="dialog-title">店員</div>
+        </div>
+        <button class="sheet-close" id="dialog-btn-close">離開 (ESC)</button>
+      </div>
+
+      <div class="dialog-speech" id="dialog-speech"></div>
+      <div class="dialog-meta-bar">
+        <span id="dialog-wallet" class="num">目前零錢：NT$ 350</span>
+        <span id="dialog-status-note"></span>
+      </div>
+      <div class="dialog-options" id="dialog-options"></div>
+    </div>
+  </div>
+
   <!-- Fallback if Three.js fails to load -->
   <div id="load-error" class="hidden">
     <div class="error-box">
@@ -275,16 +295,16 @@
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"
     onerror="var s=document.createElement('script');s.src='https://unpkg.com/three@0.147.0/build/three.min.js';document.head.appendChild(s);"></script>
 
-  <script src="js/config.js?v=10"></script>
-  <script src="js/textures.js?v=10"></script>
-  <script src="js/vehicles.js?v=10"></script>
-  <script src="js/audio.js?v=10"></script>
-  <script src="js/world.js?v=10"></script>
-  <script src="js/weather.js?v=10"></script>
-  <script src="js/traffic.js?v=10"></script>
-  <script src="js/npcs.js?v=10"></script>
-  <script src="js/player.js?v=10"></script>
-  <script src="js/ui.js?v=10"></script>
-  <script src="js/main.js?v=10"></script>
+  <script src="js/config.js?v=11"></script>
+  <script src="js/textures.js?v=11"></script>
+  <script src="js/vehicles.js?v=11"></script>
+  <script src="js/audio.js?v=11"></script>
+  <script src="js/world.js?v=11"></script>
+  <script src="js/weather.js?v=11"></script>
+  <script src="js/traffic.js?v=11"></script>
+  <script src="js/npcs.js?v=11"></script>
+  <script src="js/player.js?v=11"></script>
+  <script src="js/ui.js?v=11"></script>
+  <script src="js/main.js?v=11"></script>
 </body>
 </html>

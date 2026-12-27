@@ -592,8 +592,12 @@ XZ.createPlayer = function (scene, camera, world) {
     rightArm.shoulder.rotation.x += (targetRSh - rightArm.shoulder.rotation.x) * Math.min(1, dt * 11);
     rightArm.elbow.rotation.x += (targetRElb - rightArm.elbow.rotation.x) * Math.min(1, dt * 11);
     umbrellaGroup.rotation.x += (targetUmbX - umbrellaGroup.rotation.x) * Math.min(1, dt * 10);
-    // Hide closed umbrella briefly during dedicated Track Jogging so runner looks athletic!
-    umbrellaGroup.visible = !state.trackJogging;
+    const shelter = world.getShelterAt(state.x, state.z);
+    state.inShelter = Boolean(shelter);
+    state.shelterLabel = shelter;
+    const isInsideShop = Boolean(shelter && shelter.indexOf('店內') !== -1);
+    // Hide umbrella cleanly while inside a warm indoor shop or during track jogging!
+    umbrellaGroup.visible = !state.trackJogging && !isInsideShop;
 
     // Gentle typhoon wind pushback when standing exposed in extreme gales (wind > 0.72)!
     if (!state.inShelter && ws.wind > 0.72) {
@@ -616,9 +620,11 @@ XZ.createPlayer = function (scene, camera, world) {
     avatar.rotation.y = state.facingYaw;
     avatar.visible = state.cameraMode !== 2;
 
-    const shelter = world.getShelterAt(state.x, state.z);
-    state.inShelter = Boolean(shelter);
-    state.shelterLabel = shelter;
+    // (shelter computed above for indoor umbrella hiding)
+    if (isInsideShop) {
+      state.warmth = Math.min(100, state.warmth + dt * 4.5);
+      state.dryness = Math.min(100, state.dryness + dt * 3.8);
+    }
 
     if (state.holdingItem) {
       state.holdingItem.timer -= dt;
@@ -668,6 +674,24 @@ XZ.createPlayer = function (scene, camera, world) {
         bestDist = d;
       }
     }
+    // Also detect nearby talkable pedestrians / park NPCs / stadium fans!
+    if (callbacks && callbacks.getNearestNpc) {
+      const nearNpc = callbacks.getNearestNpc(state.x, state.z, 3.8);
+      if (nearNpc) {
+        const nd = Math.hypot(state.x - nearNpc.x, state.z - nearNpc.z);
+        if (!best || (!isInsideShop && nd < bestDist)) {
+          best = {
+            id: 'npc_' + nearNpc.id,
+            actionType: 'npc_talk',
+            npc: nearNpc,
+            x: nearNpc.x,
+            z: nearNpc.z,
+            radius: 3.8,
+            prompt: `與 ${nearNpc.displayName}（${nearNpc.roleLabel}）交談`,
+          };
+        }
+      }
+    }
     state.nearestInteractable = best;
 
     for (let i = 0; i < XZ.CONFIG.discoveries.length; i++) {
@@ -692,7 +716,9 @@ XZ.createPlayer = function (scene, camera, world) {
       const lookZ = state.z - Math.cos(state.camYaw) * Math.cos(state.camPitch) * 20;
       camera.lookAt(lookX, lookY, lookZ);
     } else {
-      const baseDist = state.cameraMode === 1 ? Math.min(state.camDistance, 3.0) : state.camDistance;
+      const baseDist = isInsideShop
+        ? Math.min(state.camDistance, 2.95)
+        : (state.cameraMode === 1 ? Math.min(state.camDistance, 3.0) : state.camDistance);
       const shoulderOffset = state.cameraMode === 1 ? 0.48 : 0.24;
       const focusY = state.y + (state.cameraMode === 1 ? 1.52 : 1.6);
 
@@ -737,10 +763,11 @@ XZ.createPlayer = function (scene, camera, world) {
         let cx = camTarget.x + Math.sin(state.camYaw) * horiz;
         let cz = camTarget.z + Math.cos(state.camYaw) * horiz;
         let cy = Math.max(state.y + 0.65, camTarget.y + vert);
+        if (isInsideShop) cy = Math.min(cy, 3.45);
 
         if (world.isBlocked(cx, cz, 0.2)) {
-          cx = camTarget.x + Math.sin(state.camYaw) * (horiz * 0.42);
-          cz = camTarget.z + Math.cos(state.camYaw) * (horiz * 0.42);
+          cx = camTarget.x + Math.sin(state.camYaw) * (horiz * 0.36);
+          cz = camTarget.z + Math.cos(state.camYaw) * (horiz * 0.36);
         }
 
         desiredCamPos.set(cx, cy, cz);

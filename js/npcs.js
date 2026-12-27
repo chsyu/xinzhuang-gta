@@ -58,7 +58,7 @@ XZ.createNPCs = function (scene, world) {
 
   // ---- Build Smooth Organic Human NPC Mesh (Local forward = +Z) ----
   function buildNPCMesh(opts) {
-    const { coatColor, pantsColor, isSporty, hasUmbrella, umbColor, hasRacket } = opts;
+    const { coatColor, pantsColor, isSporty, hasUmbrella, umbColor, hasRacket, capColor, hasBat } = opts;
     const g = new THREE.Group();
 
     const headMat = new THREE.MeshStandardMaterial({
@@ -96,6 +96,15 @@ XZ.createNPCs = function (scene, world) {
     head.rotation.y = -Math.PI / 2; // u=0.5 face points +Z!
     head.position.y = 0.15;
     headPivot.add(head);
+
+    if (capColor) {
+      const capMat = new THREE.MeshStandardMaterial({ color: capColor, roughness: 0.65 });
+      const crown = new THREE.Mesh(new THREE.SphereGeometry(0.122, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), capMat);
+      crown.position.y = 0.175;
+      const brim = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 0.14), capMat);
+      brim.position.set(0, 0.18, 0.11);
+      headPivot.add(crown, brim);
+    }
 
     // Legs (Hip pivots)
     function makeLeg(sideSign) {
@@ -160,6 +169,20 @@ XZ.createNPCs = function (scene, world) {
       armR.add(racketProp);
     }
 
+    // Optional Wooden Baseball Bat in Right Hand (for Batter inside 新莊棒球場!)
+    let batProp = null;
+    if (hasBat) {
+      batProp = new THREE.Group();
+      batProp.position.set(0, -0.44, 0.04);
+      const batMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.036, 0.018, 0.96, 8),
+        new THREE.MeshStandardMaterial({ color: 0xc2935b, roughness: 0.5 })
+      );
+      batMesh.position.y = 0.44;
+      batProp.add(batMesh);
+      armR.add(batProp);
+    }
+
     // Optional Toggleable Umbrella attached to Right Hand
     let umbrellaGroup = null;
     let canopyMesh = null;
@@ -187,9 +210,28 @@ XZ.createNPCs = function (scene, world) {
     scene.add(g);
     return {
       group: g, upperBody, headPivot, legL, legR, armL, armR,
-      umbrellaGroup, canopyMesh, phoneProp, racketProp,
+      umbrellaGroup, canopyMesh, phoneProp, racketProp, batProp,
     };
   }
+
+  // Taiwanese local personas & role metadata for interactive NPC chat
+  const personaNames = {
+    street: ['怡君', '志明', '冠宇', '雅婷', '俊宏', '佳穎', '承翰', '佩蓉', '宗翰', '心怡', '建豪', '思妤', '家豪', '淑芬', '柏翰', '欣儀'],
+    jogger: ['阿凱', '小涵', '哲維', '佩君', '子翔', '庭瑜', '宇軒', '郁婷'],
+    park: ['林阿姨', '王伯伯', '陳大哥', '張媽媽', '吳爺爺', '許小姐', '黃先生', '蔡阿姨'],
+    basketball: ['小宇', '阿翔', '大頭', '阿哲'],
+    tennis: ['陳先生', '周小姐'],
+    stadium: ['阿豪', '小安'],
+  };
+  const roleTitles = {
+    street: '新莊街頭行人',
+    jogger: '田徑場夜跑跑者',
+    park: '運動公園散步居民',
+    basketball: '公園路籃球場球友',
+    tennis: '網球場球友',
+    stadium: '新莊棒球場球迷',
+  };
+  const roleCounters = { street: 0, jogger: 0, park: 0, basketball: 0, tennis: 0, stadium: 0 };
 
   // Helper to create an NPC record
   function registerNPC(role, spawnX, spawnZ, config) {
@@ -199,13 +241,20 @@ XZ.createNPCs = function (scene, world) {
       ? config.hasUmbrella
       : (!isSporty && (idx % 4 !== 0)); // ~75% of pedestrians carry umbrellas, 25% dash for cover!
     const parts = buildNPCMesh({
-      coatColor: isSporty ? sportPalette[idx % sportPalette.length] : coatPalette[idx % coatPalette.length],
+      coatColor: config.coatColor || (isSporty ? sportPalette[idx % sportPalette.length] : coatPalette[idx % coatPalette.length]),
       pantsColor: pantsPalette[idx % pantsPalette.length],
       isSporty,
       hasUmbrella,
       umbColor: umbPalette[idx % umbPalette.length],
       hasRacket: role === 'tennis',
+      capColor: config.capColor || null,
     });
+
+    const rIdx = roleCounters[role] || 0;
+    roleCounters[role] = rIdx + 1;
+    const pool = personaNames[role] || personaNames.street;
+    const displayName = config.displayName || pool[rIdx % pool.length];
+    const roleLabel = config.roleLabel || roleTitles[role] || '路人';
 
     const shelter = findNearestShelter(spawnX, spawnZ);
     // Offset shelter target slightly so sheltering people don't overlap on the exact same pixel
@@ -215,6 +264,9 @@ XZ.createNPCs = function (scene, world) {
     const npc = Object.assign({
       id: idx,
       role,
+      displayName,
+      roleLabel,
+      talkable: config.talkable !== false,
       x: spawnX,
       z: spawnZ,
       yaw: 0,
@@ -328,6 +380,371 @@ XZ.createNPCs = function (scene, world) {
   scene.add(tBall);
   courtProps.tennisBall = tBall;
 
+  // ================= 5B. LIVE ANIMATED BASEBALL GAME INSIDE 新莊棒球場! =================
+  const baseballGame = {
+    active: Boolean(world.baseballStadium),
+    ball: null,
+    pitcher: null,
+    catcher: null,
+    batter: null,
+    runner: null,
+    fielders: [],
+    spectators: [],
+    playClock: 0,
+    playIndex: 0,
+    playStatus: '比賽進行中 · 7局下',
+  };
+
+  if (world.baseballStadium) {
+    const bs = world.baseballStadium;
+    const fieldY = 0.25;
+
+    function spawnBallplayer(x, z, teamHome, extra) {
+      const parts = buildNPCMesh({
+        coatColor: teamHome ? '#1b4ca8' : '#b82a2a',
+        pantsColor: '#e6ebf0',
+        isSporty: true,
+        hasUmbrella: false,
+        capColor: teamHome ? '#13377a' : '#8c1c1c',
+        hasBat: Boolean(extra && extra.hasBat),
+      });
+      parts.group.position.set(x, fieldY, z);
+      return Object.assign({ x, z, baseX: x, baseZ: z, parts }, extra || {});
+    }
+
+    // Pitcher on mound (Home blue) facing Home Plate
+    baseballGame.pitcher = spawnBallplayer(bs.mound.x, bs.mound.z, true, { role: 'pitcher' });
+    baseballGame.pitcher.parts.group.rotation.y = Math.atan2(bs.home.x - bs.mound.x, bs.home.z - bs.mound.z);
+
+    // Catcher behind Home Plate (Home blue) facing Pitcher
+    baseballGame.catcher = spawnBallplayer(bs.home.x - 1.35, bs.home.z + 1.25, true, { role: 'catcher' });
+    baseballGame.catcher.parts.group.rotation.y = Math.atan2(bs.mound.x - bs.home.x, bs.mound.z - bs.home.z);
+
+    // Batter at Home Plate (Away red) holding wooden bat!
+    baseballGame.batter = spawnBallplayer(bs.home.x - 0.55, bs.home.z - 0.85, false, { role: 'batter', hasBat: true });
+    baseballGame.batter.parts.group.rotation.y = Math.atan2(bs.mound.x - bs.home.x, bs.mound.z - bs.home.z) + 0.55;
+
+    // Active Base Runner (Away red) who sprints Home -> 1B -> 2B -> 3B -> Home on hits!
+    baseballGame.runner = spawnBallplayer(bs.b1.x, bs.b1.z, false, { role: 'runner', progress: 0 });
+
+    // 7 Fielders (1B, 2B, SS, 3B, LF, CF, RF — Home blue) facing Home Plate!
+    const fielderCoords = [
+      { key: '1B', x: bs.b1.x + 1.0, z: bs.b1.z - 2.2 },
+      { key: '2B', x: bs.p2b.x, z: bs.p2b.z },
+      { key: 'SS', x: bs.ss.x, z: bs.ss.z },
+      { key: '3B', x: bs.b3.x + 1.2, z: bs.b3.z + 1.6 },
+      { key: 'LF', x: bs.lf.x, z: bs.lf.z },
+      { key: 'CF', x: bs.cf.x, z: bs.cf.z },
+      { key: 'RF', x: bs.rf.x, z: bs.rf.z },
+    ];
+    fielderCoords.forEach((fc, idx) => {
+      const fp = spawnBallplayer(fc.x, fc.z, true, { key: fc.key, phase: idx * 1.1 });
+      fp.parts.group.rotation.y = Math.atan2(bs.home.x - fc.x, bs.home.z - fc.z);
+      baseballGame.fielders.push(fp);
+    });
+
+    // Bright visible baseball flying across the diamond!
+    const baseballMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.14, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false })
+    );
+    baseballMesh.position.set(bs.mound.x, 1.5, bs.mound.z);
+    scene.add(baseballMesh);
+    baseballGame.ball = baseballMesh;
+
+    // 12 Cheering Spectators sitting on the tiered Home-Plate Grandstand Bleachers!
+    for (let i = 0; i < 12; i++) {
+      const a = Math.PI * 0.4 + (i / 11) * 1.18;
+      const tier = i % 3;
+      const rSpec = 23.2 + tier * 1.15;
+      const spX = bs.cx + Math.cos(a) * rSpec;
+      const spZ = bs.cz + Math.sin(a) * rSpec;
+      const spY = 0.72 + tier * 0.72;
+      const spParts = buildNPCMesh({
+        coatColor: i % 3 === 0 ? '#d9e6f5' : '#1b4ca8',
+        pantsColor: '#1f293a',
+        isSporty: true,
+        hasUmbrella: true,
+        umbColor: umbPalette[i % umbPalette.length],
+        capColor: i % 2 === 0 ? '#1b4ca8' : null,
+      });
+      spParts.group.position.set(spX, spY, spZ);
+      spParts.group.rotation.y = Math.atan2(bs.mound.x - spX, bs.mound.z - spZ);
+      baseballGame.spectators.push({ parts: spParts, phase: i * 0.65, baseY: spY });
+    }
+
+    // 2 Interactive Talkable Stadium NPCs right inside the open gates!
+    registerNPC('stadium', bs.cx - 21.5, bs.cz + 6.5, {
+      displayName: '阿豪',
+      roleLabel: '富邦悍將資深球迷',
+      coatColor: '#1b4ca8',
+      capColor: '#13377a',
+      axis: 'none',
+      speed: 0,
+      hasUmbrella: true,
+    });
+    registerNPC('stadium', bs.cx - 5.5, bs.cz - 22.5, {
+      displayName: '小安',
+      roleLabel: '新莊棒球場工作人員',
+      coatColor: '#244b66',
+      capColor: '#0c2340',
+      axis: 'none',
+      speed: 0,
+      hasUmbrella: true,
+    });
+  }
+
+  function updateBaseballMatch(dt, elapsedTime, weatherState) {
+    if (!baseballGame.active || !world.baseballStadium) return;
+    const bs = world.baseballStadium;
+    const rain = (weatherState && weatherState.rain) || 0;
+    const isRainy = rain >= 0.15;
+
+    const cycleLen = 6.4;
+    baseballGame.playClock += dt;
+    if (baseballGame.playClock >= cycleLen) {
+      baseballGame.playClock -= cycleLen;
+      baseballGame.playIndex = (baseballGame.playIndex + 1) % 4;
+    }
+    const t = baseballGame.playClock;
+    const outcome = baseballGame.playIndex; // 0=CF hit, 1=SS grounder, 2=RF double, 3=HOME RUN!
+
+    const pitcher = baseballGame.pitcher.parts;
+    const catcher = baseballGame.catcher.parts;
+    const batter = baseballGame.batter.parts;
+    const ball = baseballGame.ball;
+    const fieldY = 0.25;
+
+    // Catcher crouches behind home plate
+    catcher.upperBody.rotation.x = 0.35;
+    catcher.legL.rotation.x = -0.55;
+    catcher.legR.rotation.x = -0.55;
+    catcher.armL.rotation.x = -1.15;
+    catcher.armR.rotation.x = -0.95;
+
+    let crowdCheer = 0;
+
+    if (t < 1.1) {
+      // Phase 1: Pitcher wind-up!
+      const u = t / 1.1;
+      pitcher.legL.rotation.x = -Math.sin(u * Math.PI) * 0.95;
+      pitcher.armR.rotation.x = -0.4 - Math.sin(u * Math.PI) * 2.1;
+      pitcher.upperBody.rotation.x = -0.15 + u * 0.35;
+      batter.armR.rotation.x = -1.85;
+      batter.armR.rotation.z = -0.45;
+      batter.upperBody.rotation.y = -0.35;
+      ball.position.set(bs.mound.x, 1.45 + Math.sin(u * Math.PI) * 0.35, bs.mound.z);
+    } else if (t < 1.85) {
+      // Phase 2: Fastball flying from Mound -> Home Plate & Batter Swinging!
+      const u = (t - 1.1) / 0.75;
+      pitcher.legL.rotation.x *= 0.85;
+      pitcher.armR.rotation.x = -0.4 + u * 0.6;
+      ball.position.set(
+        bs.mound.x + (bs.home.x - bs.mound.x) * u,
+        1.45 - Math.sin(u * Math.PI) * 0.22,
+        bs.mound.z + (bs.home.z - bs.mound.z) * u
+      );
+      if (u > 0.6) {
+        const sw = (u - 0.6) / 0.4;
+        batter.upperBody.rotation.y = -0.35 + sw * 1.45;
+        batter.armR.rotation.x = -1.85 + sw * 1.05;
+        batter.armR.rotation.z = -0.45 + sw * 1.25;
+      }
+    } else if (t < 4.5) {
+      // Phase 3: Ball in Play!
+      const u = (t - 1.85) / 2.65;
+      batter.upperBody.rotation.y *= 0.9;
+      pitcher.upperBody.rotation.x *= 0.9;
+
+      if (outcome === 3) {
+        // HOME RUN OVER CENTER FIELD WALL!
+        crowdCheer = 1.0;
+        const hrX = bs.cf.x + 12;
+        const hrZ = bs.cf.z - 12;
+        ball.position.set(
+          bs.home.x + (hrX - bs.home.x) * u,
+          1.25 + Math.sin(u * Math.PI) * 14.5,
+          bs.home.z + (hrZ - bs.home.z) * u
+        );
+      } else if (outcome === 0 || outcome === 2) {
+        // Outfield Base Hit -> Fielder runs & throws back to Pitcher!
+        crowdCheer = 0.75;
+        const target = outcome === 0 ? bs.cf : bs.rf;
+        if (u < 0.55) {
+          const v = u / 0.55;
+          ball.position.set(
+            bs.home.x + (target.x - bs.home.x) * v,
+            1.2 + Math.sin(v * Math.PI) * 5.8,
+            bs.home.z + (target.z - bs.home.z) * v
+          );
+        } else {
+          const v = (u - 0.55) / 0.45;
+          ball.position.set(
+            target.x + (bs.mound.x - target.x) * v,
+            1.3 + Math.sin(v * Math.PI) * 2.8,
+            target.z + (bs.mound.z - target.z) * v
+          );
+        }
+      } else {
+        // Sharp Infield Grounder to Shortstop -> Throw to 1st Base!
+        crowdCheer = 0.35;
+        if (u < 0.45) {
+          const v = u / 0.45;
+          ball.position.set(
+            bs.home.x + (bs.ss.x - bs.home.x) * v,
+            0.35 + Math.abs(Math.sin(v * Math.PI * 3)) * 0.55,
+            bs.home.z + (bs.ss.z - bs.home.z) * v
+          );
+        } else {
+          const v = (u - 0.45) / 0.55;
+          ball.position.set(
+            bs.ss.x + (bs.b1.x - bs.ss.x) * v,
+            1.25 + Math.sin(v * Math.PI) * 1.4,
+            bs.ss.z + (bs.b1.z - bs.ss.z) * v
+          );
+        }
+      }
+    } else {
+      // Phase 4: Return ball cleanly to pitcher for next pitch
+      const u = (t - 4.5) / 1.9;
+      ball.position.lerp(new THREE.Vector3(bs.mound.x, 1.45, bs.mound.z), Math.min(1, u * 0.25 + 0.08));
+      batter.upperBody.rotation.y *= 0.85;
+      batter.armR.rotation.x += (-1.45 - batter.armR.rotation.x) * 0.12;
+      batter.armR.rotation.z *= 0.85;
+    }
+
+    // Animate Base Runner sprinting around the basepaths (Home -> 1B -> 2B -> 3B -> Home)!
+    const runner = baseballGame.runner;
+    const basePts = [bs.home, bs.b1, bs.b2, bs.b3];
+    const runSpeed = crowdCheer > 0.6 ? 0.52 : 0.22;
+    runner.progress = (runner.progress + dt * runSpeed) % 4;
+    const segIdx = Math.floor(runner.progress);
+    const segT = runner.progress - segIdx;
+    const fromB = basePts[segIdx];
+    const toB = basePts[(segIdx + 1) % 4];
+    const rx = fromB.x + (toB.x - fromB.x) * segT;
+    const rz = fromB.z + (toB.z - fromB.z) * segT;
+    runner.parts.group.position.set(rx, fieldY + Math.abs(Math.sin(elapsedTime * 11)) * 0.08, rz);
+    runner.parts.group.rotation.y = Math.atan2(toB.x - fromB.x, toB.z - fromB.z);
+    const rStride = Math.sin(elapsedTime * 11);
+    runner.parts.legL.rotation.x = rStride * 0.65;
+    runner.parts.legR.rotation.x = -rStride * 0.65;
+    runner.parts.armL.rotation.x = -rStride * 0.68;
+    runner.parts.armR.rotation.x = rStride * 0.68;
+
+    // Fielders subtle ready-stance bounce & glove tracking
+    for (let i = 0; i < baseballGame.fielders.length; i++) {
+      const f = baseballGame.fielders[i];
+      const hop = Math.sin(elapsedTime * 3.2 + f.phase) * 0.04;
+      f.parts.group.position.set(
+        f.baseX + Math.sin(elapsedTime * 1.1 + f.phase) * 0.45,
+        fieldY + Math.max(0, hop),
+        f.baseZ + Math.cos(elapsedTime * 0.9 + f.phase) * 0.45
+      );
+      f.parts.upperBody.rotation.x = 0.14;
+      f.parts.armL.rotation.x = -0.65;
+      f.parts.armR.rotation.x = -0.55;
+    }
+
+    // Spectators cheering, waving & opening umbrellas in rain!
+    for (let i = 0; i < baseballGame.spectators.length; i++) {
+      const sp = baseballGame.spectators[i];
+      const p = sp.parts;
+      if (p.umbrellaGroup) {
+        p.umbrellaGroup.visible = isRainy;
+        if (isRainy) p.umbrellaGroup.rotation.x = 1.38;
+      }
+      const cheerWave = crowdCheer > 0.3 ? Math.sin(elapsedTime * 9 + sp.phase) * 0.55 : Math.sin(elapsedTime * 2.2 + sp.phase) * 0.15;
+      p.group.position.y = sp.baseY + (crowdCheer > 0.6 ? Math.abs(Math.sin(elapsedTime * 7 + sp.phase)) * 0.16 : 0);
+      p.armL.rotation.x = crowdCheer > 0.3 ? -2.4 + cheerWave : -0.45;
+      p.armR.rotation.x = isRainy ? -1.35 : (crowdCheer > 0.3 ? -2.4 - cheerWave : -0.45);
+    }
+  }
+
+  // ================= 5C. INTERACTIVE PEDESTRIAN DIALOGUE SYSTEM =================
+  let talkingNpcId = -1;
+  let talkingPlayerX = 0;
+  let talkingPlayerZ = 0;
+
+  function getNearestTalkable(px, pz, maxDist) {
+    const limit = maxDist || 3.8;
+    let best = null;
+    let bestD = Infinity;
+    for (let i = 0; i < npcs.length; i++) {
+      const n = npcs[i];
+      if (!n.talkable) continue;
+      const d = Math.hypot(n.x - px, n.z - pz);
+      if (d <= limit && d < bestD) {
+        bestD = d;
+        best = n;
+      }
+    }
+    return best;
+  }
+
+  function setTalkingNpc(npc, px, pz) {
+    talkingNpcId = npc ? npc.id : -1;
+    talkingPlayerX = px || 0;
+    talkingPlayerZ = pz || 0;
+  }
+
+  function getDialogueForNPC(npc, weatherState, lineIdx) {
+    const ws = weatherState || { rain: 0, snow: 0, wind: 0.15, temp: 19 };
+    const isTyphoon = ws.wind >= 0.78 && ws.rain >= 0.45;
+    const isSnow = ws.snow >= 0.2 && ws.rain < 0.25;
+    const isRain = !isTyphoon && ws.rain >= 0.1;
+
+    const weatherLines = isTyphoon
+      ? [
+          '這颱風風雨太誇張了啦！雨傘差點被吹開花，你快找間騎樓或超商躲一下！',
+          '剛才一陣強風差點把我吹跑，還好新莊周邊騎樓很連貫，趕快進店裡喝熱湯吧。',
+        ]
+      : isSnow
+        ? [
+            '天啊！新北市新莊運動公園竟然下雪了！我剛才狂拍了二十張照片傳給朋友看！',
+            '長這麼大第一次在平地看到雪花飄在薑母鴨招牌前面，冷歸冷但真的好夢幻喔！',
+          ]
+        : isRain
+          ? [
+              '新莊寒流加上下雨真的好濕冷喔，我等一下想去復興路買碗熱薑母鴨或去五十嵐買熱奶茶！',
+              '下雨天繞運動公園走其實蠻浪漫的，鞋子濕了可以去公園路那邊喝熱豆漿暖暖身。',
+            ]
+          : [
+              '今晚天氣超舒服！抬頭看月亮跟星星好清楚，晚上來新莊運動公園散步最棒了。',
+              '晚安！這附近晚上超熱鬧，復興路跟中華路有很多可以走進去逛的商店喔！',
+            ];
+
+    const roleLines = {
+      jogger: [
+        '嗨！我每天晚上都會來新莊田徑場跑個五公里，你要不要按 F 加入我們一起跑幾圈？',
+        '這條紅土 PU 跑道彈性很好，跑完還可以去對面五十嵐買杯無糖青茶或去 7-11 補水！',
+      ],
+      basketball: [
+        '安安！公園路這邊的戶外籃球場晚上超好打，剛剛這場鬥牛超激烈，要不要報隊？',
+        '打完球過馬路就是永和豆漿大王跟新莊百年食品行，宵夜超方便的！',
+      ],
+      tennis: [
+        '晚安！和興街這側的硬地網球場燈光很亮，打起來特別過癮。',
+        '打完網球往北走幾步就是新莊棒球場入口，今晚裡面還有比賽在打呢！',
+      ],
+      park: [
+        '年輕人晚上出來散步啊？運動公園裡有陽光草坪、景觀湖木橋，慢慢逛很放鬆喔。',
+        '告訴你一個在地秘密：公園路上的新莊百年食品行有賣超道地的鹹光餅，可以走進去看看！',
+      ],
+      stadium: [
+        '歡迎進來新莊棒球場！現在正在打七局下，富邦悍將 5 比 3 領先，剛剛還差點轟出全壘打！',
+        '現場看夜間職棒是不是超有感覺？看完球出去和興街就有 7-11 跟深夜拉麵可以吃喔！',
+      ],
+      street: [
+        '嗨！你也在逛新莊運動公園周邊嗎？中華路有寶島眼鏡跟康是美，復興路有薑母鴨、彩券行跟路易莎，都可以直接走進去喔！',
+        '剛才經過復興路台灣彩券行，聽說裡面刮刮樂手氣很旺，你要不要也去試試看？',
+      ],
+    };
+
+    const combined = weatherLines.concat(roleLines[npc.role] || roleLines.street);
+    return combined[(lineIdx || 0) % combined.length];
+  }
+
   // ================= 6. HELPER: MOVE NPC TOWARD TARGET =================
   function moveToward(npc, tx, tz, speed, dt) {
     const dx = tx - npc.x;
@@ -391,6 +808,9 @@ XZ.createNPCs = function (scene, world) {
       }
     }
 
+    // Animate live baseball game inside 新莊棒球場!
+    updateBaseballMatch(dt, elapsedTime, weatherState);
+
     for (let i = 0; i < npcs.length; i++) {
       const n = npcs[i];
       const p = n.parts;
@@ -405,9 +825,22 @@ XZ.createNPCs = function (scene, world) {
       let takingSnowPhoto = false;
       let leaningIntoWind = false;
       let sheltering = false;
+      const isTalkingToPlayer = n.id === talkingNpcId;
 
-      // ---- DECIDE BEHAVIOR BY ROLE & LIVE WEATHER ----
-      if (n.role === 'jogger') {
+      if (isTalkingToPlayer) {
+        // Pause cleanly, turn smoothly toward the player, and wave gently while chatting!
+        moving = false;
+        showUmbrella = n.hasUmbrella && (isLightRain || isHeavyRain || isTyphoon);
+        const targetYaw = Math.atan2(talkingPlayerX - n.x, talkingPlayerZ - n.z);
+        n.yaw = targetYaw;
+      } else if (n.role === 'stadium') {
+        // Stationary welcoming stadium fan / staff near open entrances
+        moving = false;
+        showUmbrella = n.hasUmbrella && (isLightRain || isHeavyRain || isTyphoon);
+        watchingSnow = isSnowing;
+        takingSnowPhoto = isSnowing && n.snowPhotoFan;
+        n.yaw = Math.atan2((world.baseballStadium ? world.baseballStadium.mound.x : -70) - n.x, (world.baseballStadium ? world.baseballStadium.mound.z : -47) - n.z);
+      } else if (n.role === 'jogger') {
         if (isGoodWeather || (isLightRain && n.hardcoreRunner)) {
           // Actively jogging counter-clockwise around the athletic track!
           const angSpeed = n.runSpeed / ((n.rx + n.rz) * 0.5);
@@ -640,7 +1073,13 @@ XZ.createNPCs = function (scene, world) {
         }
       }
 
-      if (handsOverHead) {
+      if (isTalkingToPlayer) {
+        // Friendly greeting wave & attentive posture while chatting with player!
+        p.armL.rotation.x = -0.35;
+        p.armL.rotation.z = 0.08;
+        p.armR.rotation.x = showUmbrella ? -1.35 : (-1.65 + Math.sin(elapsedTime * 5.2) * 0.24);
+        p.armR.rotation.z = showUmbrella ? 0 : (0.28 + Math.sin(elapsedTime * 5.2) * 0.16);
+      } else if (handsOverHead) {
         // Both hands raised over head shielding from rain while sprinting!
         p.armL.rotation.x = -2.55;
         p.armR.rotation.x = -2.55;
@@ -688,7 +1127,11 @@ XZ.createNPCs = function (scene, world) {
 
   return {
     npcs,
+    baseballGame,
     onThunderFlash,
+    getNearestTalkable,
+    setTalkingNpc,
+    getDialogueForNPC,
     update,
   };
 };

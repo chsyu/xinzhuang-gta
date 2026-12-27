@@ -924,6 +924,101 @@ kbd {
   cursor: pointer;
 }
 
+/* ================= INTERACTIVE SHOP CLERK & NPC DIALOGUE MODAL ================= */
+#dialog-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 42;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 24px 20px 36px;
+  background: rgba(10, 12, 15, 0.42);
+  pointer-events: auto;
+}
+
+.dialog-panel {
+  width: min(560px, 94vw);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--accent);
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dialog-title {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-top: 2px;
+}
+
+.dialog-speech {
+  background: var(--surface-subtle);
+  border-left: 3px solid var(--accent);
+  padding: 13px 16px;
+  font-size: 16px;
+  line-height: 1.65;
+  color: var(--ink);
+}
+
+.dialog-meta-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  color: var(--ink-dim);
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.dialog-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dialog-opt-btn {
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  padding: 11px 14px;
+  text-align: left;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.dialog-opt-btn:hover {
+  border-color: var(--accent);
+  background: #23272e;
+}
+
+.dialog-opt-btn.secondary {
+  color: var(--ink-dim);
+  font-weight: 500;
+}
+
+.dialog-opt-price {
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.dialog-opt-price.free {
+  color: var(--semantic-safe);
+}
+
 #load-error {
   position: fixed;
   inset: 0;

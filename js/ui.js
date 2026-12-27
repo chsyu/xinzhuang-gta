@@ -41,8 +41,16 @@ XZ.createUI = function (world, player, traffic, audio, weather) {
   const mapModal = document.getElementById('map-modal');
   const phoneModal = document.getElementById('phone-modal');
   const weatherModal = document.getElementById('weather-modal');
+  const dialogModal = document.getElementById('dialog-modal');
+  const dialogKicker = document.getElementById('dialog-kicker');
+  const dialogTitle = document.getElementById('dialog-title');
+  const dialogSpeech = document.getElementById('dialog-speech');
+  const dialogWallet = document.getElementById('dialog-wallet');
+  const dialogStatusNote = document.getElementById('dialog-status-note');
+  const dialogOptions = document.getElementById('dialog-options');
   const phoneChecklist = document.getElementById('phone-checklist');
   const phoneDiscCount = document.getElementById('phone-disc-count');
+  let onDialogCloseCb = null;
 
   // Weather slider elements
   const slRain = document.getElementById('sl-rain');
@@ -106,7 +114,133 @@ XZ.createUI = function (world, player, traffic, audio, weather) {
     XZ.uiModalOpen =
       !mapModal.classList.contains('hidden') ||
       !phoneModal.classList.contains('hidden') ||
-      !weatherModal.classList.contains('hidden');
+      !weatherModal.classList.contains('hidden') ||
+      (dialogModal && !dialogModal.classList.contains('hidden'));
+  }
+
+  function closeDialog() {
+    if (!dialogModal) return;
+    dialogModal.classList.add('hidden');
+    if (onDialogCloseCb) {
+      const cb = onDialogCloseCb;
+      onDialogCloseCb = null;
+      cb();
+    }
+    syncModalFlag();
+  }
+
+  function openShopDialog(shopData, handlers) {
+    if (!dialogModal) return;
+    mapModal.classList.add('hidden');
+    phoneModal.classList.add('hidden');
+    weatherModal.classList.add('hidden');
+    if (document.pointerLockElement) document.exitPointerLock();
+
+    onDialogCloseCb = (handlers && handlers.onClose) || null;
+    dialogKicker.textContent = `${shopData.category} · 店內互動`;
+    dialogTitle.textContent = `${shopData.name} — ${shopData.clerkTitle} ${shopData.clerkName}`;
+    dialogSpeech.textContent = `「${shopData.greeting}」`;
+    dialogWallet.textContent = `目前零錢：NT$ ${player.state.money}`;
+    dialogStatusNote.textContent = `體溫 ${Math.round(player.state.warmth)}% · 乾爽 ${Math.round(player.state.dryness)}%`;
+
+    let chatIdx = 0;
+    function renderMenu() {
+      dialogWallet.textContent = `目前零錢：NT$ ${player.state.money}`;
+      dialogStatusNote.textContent = `體溫 ${Math.round(player.state.warmth)}% · 乾爽 ${Math.round(player.state.dryness)}%`;
+      dialogOptions.innerHTML = '';
+
+      (shopData.menu || []).forEach((item) => {
+        const btn = document.createElement('button');
+        btn.className = 'dialog-opt-btn';
+        const priceStr = item.cost > 0 ? `NT$ ${item.cost}` : '免費服務';
+        btn.innerHTML = `<span>${item.label}</span><span class="dialog-opt-price ${item.cost === 0 ? 'free' : ''}">${priceStr}</span>`;
+        btn.addEventListener('click', () => {
+          const resultMsg = handlers && handlers.onSelectItem ? handlers.onSelectItem(shopData, item) : item.note;
+          dialogSpeech.textContent = resultMsg;
+          renderMenu();
+        });
+        dialogOptions.appendChild(btn);
+      });
+
+      const chatBtn = document.createElement('button');
+      chatBtn.className = 'dialog-opt-btn secondary';
+      chatBtn.innerHTML = `<span>跟${shopData.clerkName}聊聊天</span><span class="dialog-opt-price">閒聊</span>`;
+      chatBtn.addEventListener('click', () => {
+        const lines = shopData.chatLines || ['歡迎有空常來新莊運動公園附近逛逛喔！'];
+        dialogSpeech.textContent = `「${lines[chatIdx % lines.length]}」`;
+        chatIdx++;
+      });
+      dialogOptions.appendChild(chatBtn);
+    }
+
+    renderMenu();
+    dialogModal.classList.remove('hidden');
+    syncModalFlag();
+  }
+
+  function openNpcDialog(npc, weatherState, handlers) {
+    if (!dialogModal) return;
+    mapModal.classList.add('hidden');
+    phoneModal.classList.add('hidden');
+    weatherModal.classList.add('hidden');
+    if (document.pointerLockElement) document.exitPointerLock();
+
+    onDialogCloseCb = (handlers && handlers.onClose) || null;
+    dialogKicker.textContent = `${npc.roleLabel} · 街頭交談`;
+    dialogTitle.textContent = npc.displayName;
+    dialogWallet.textContent = `目前天氣：${weatherState ? weatherState.name : '晴朗'}`;
+    dialogStatusNote.textContent = '按 ESC 結束交談';
+
+    let lineIdx = 0;
+    const getLine = (idx) => (handlers && handlers.getLine ? handlers.getLine(npc, idx) : '你好啊！');
+    dialogSpeech.textContent = `「${getLine(lineIdx++)}」`;
+
+    dialogOptions.innerHTML = '';
+
+    const nextBtn = document.createElement('button');
+    nextBtn.className = 'dialog-opt-btn';
+    nextBtn.innerHTML = '<span>再多聊一句</span><span class="dialog-opt-price">對話</span>';
+    nextBtn.addEventListener('click', () => {
+      dialogSpeech.textContent = `「${getLine(lineIdx++)}」`;
+    });
+    dialogOptions.appendChild(nextBtn);
+
+    const recBtn = document.createElement('button');
+    recBtn.className = 'dialog-opt-btn';
+    recBtn.innerHTML = '<span>問問附近有哪間店可以走進去逛？</span><span class="dialog-opt-price">在地推薦</span>';
+    recBtn.addEventListener('click', () => {
+      const shops = world.walkInShops || [];
+      if (shops.length > 0) {
+        const pick = shops[Math.floor(Math.random() * shops.length)];
+        dialogSpeech.textContent = `「推薦你去${pick.road}上的『${pick.name}』（${pick.category}）！門是開著的可以直接走進去跟店員互動喔，或者也可以去和興街走進新莊棒球場看比賽！」`;
+      }
+    });
+    dialogOptions.appendChild(recBtn);
+
+    if (npc.role === 'jogger' && handlers && handlers.onJoinTrackJog) {
+      const jogBtn = document.createElement('button');
+      jogBtn.className = 'dialog-opt-btn';
+      jogBtn.innerHTML = '<span>好啊！一起在田徑場跑幾圈</span><span class="dialog-opt-price free">加入夜跑</span>';
+      jogBtn.addEventListener('click', () => {
+        closeDialog();
+        handlers.onJoinTrackJog();
+      });
+      dialogOptions.appendChild(jogBtn);
+    }
+
+    if (npc.role === 'stadium' && handlers && handlers.onCheerStadium) {
+      const cheerBtn = document.createElement('button');
+      cheerBtn.className = 'dialog-opt-btn';
+      cheerBtn.innerHTML = '<span>一起為場上球員大聲加油！</span><span class="dialog-opt-price free">加油應援</span>';
+      cheerBtn.addEventListener('click', () => {
+        handlers.onCheerStadium();
+        dialogSpeech.textContent = '「悍將加油！安打全壘打！！現場看球就是要這樣吼才過癮啊！」';
+      });
+      dialogOptions.appendChild(cheerBtn);
+    }
+
+    dialogModal.classList.remove('hidden');
+    syncModalFlag();
   }
 
   function toggleMap(forceClose) {
@@ -263,11 +397,12 @@ XZ.createUI = function (world, player, traffic, audio, weather) {
     ctx.fillStyle = '#7c5d42';
     ctx.fillRect(brA.x, brA.y, brB.x - brA.x, brB.y - brA.y);
 
-    // Interactive shops (muted warm sand squares)
+    // Interactive shops & walk-in doorways (amber highlight for the 10 walk-in shops!)
     world.interactables.forEach((it) => {
       const pt = worldToCanvas(it.x, it.z);
-      ctx.fillStyle = '#c9a87c';
-      ctx.fillRect(pt.x - 2.5, pt.y - 2.5, 5, 5);
+      ctx.fillStyle = it.actionType === 'shop_clerk' ? '#d9822b' : '#c9a87c';
+      const sz = it.actionType === 'shop_clerk' ? 6 : 4.5;
+      ctx.fillRect(pt.x - sz / 2, pt.y - sz / 2, sz, sz);
     });
 
     // Moving traffic (subtle neutral slate)
@@ -434,6 +569,8 @@ XZ.createUI = function (world, player, traffic, audio, weather) {
     document.getElementById('btn-close-map').addEventListener('click', () => toggleMap(true));
     document.getElementById('phone-btn-close').addEventListener('click', () => togglePhone(true));
     document.getElementById('weather-btn-close').addEventListener('click', () => toggleWeather(true));
+    const dlgClose = document.getElementById('dialog-btn-close');
+    if (dlgClose) dlgClose.addEventListener('click', closeDialog);
     document.getElementById('phone-btn-radio').addEventListener('click', actions.toggleRadio);
     document.getElementById('phone-btn-umbrella').addEventListener('click', actions.toggleUmbrella);
     document.getElementById('btn-test-lightning').addEventListener('click', actions.triggerLightning);
@@ -479,7 +616,7 @@ XZ.createUI = function (world, player, traffic, audio, weather) {
     clockEl.textContent = timeStr;
     phoneTimeEl.textContent = timeStr;
 
-    streetNameEl.textContent = XZ.getLocationLabel(st.x, st.z, st.inShelter);
+    streetNameEl.textContent = XZ.getLocationLabel(st.x, st.z, st.inShelter, st.shelterLabel);
     moneyEl.textContent = `NT$ ${st.money}`;
 
     const wPct = Math.round(st.warmth);
@@ -564,6 +701,9 @@ XZ.createUI = function (world, player, traffic, audio, weather) {
     hudEl,
     showMonologue,
     showDiscoveryBanner,
+    openShopDialog,
+    openNpcDialog,
+    closeDialog,
     toggleMap,
     togglePhone,
     toggleWeather,

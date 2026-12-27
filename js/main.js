@@ -60,6 +60,73 @@
         return;
       }
 
+      if (it.actionType === 'shop_clerk' && it.shopData) {
+        if (it.shopData.sfx === '711') audio.play711Chime();
+        else audio.playSoftChime(true);
+
+        ui.openShopDialog(it.shopData, {
+          onSelectItem: (shopData, item) => {
+            if (item.cost > 0 && player.state.money < item.cost) {
+              return `摸了摸口袋只剩 NT$ ${player.state.money}，不夠買「${item.label}」（需要 NT$ ${item.cost}）喔！`;
+            }
+            if (item.cost > 0) player.state.money -= item.cost;
+            if (item.warmth) player.state.warmth = Math.min(100, player.state.warmth + item.warmth);
+            if (item.dryness) player.state.dryness = Math.min(100, player.state.dryness + item.dryness);
+            if (item.itemName) {
+              player.state.holdingItem = { name: item.itemName, timer: 45 };
+            }
+            audio.playSoftChime(true);
+
+            // Special mini-games inside 台灣彩券 & 寶島眼鏡!
+            if (item.special === 'scratch_lottery') {
+              const prizes = [0, 0, 50, 100, 200, 300, 500];
+              const win = prizes[Math.floor(Math.random() * prizes.length)];
+              if (win > 0) {
+                player.state.money += win;
+                return `太幸運了！！刮開銀漆竟然中了 NT$ ${win}！麗華姐笑得合不攏嘴立刻幫你換成現金（目前零錢 NT$ ${player.state.money}）！`;
+              }
+              return '刮開銀漆差一個號碼就連線了！「沒關係，做公益積福氣，下次一定中大獎！」麗華姐親切笑著說。';
+            }
+            if (item.special === 'lotto_quick') {
+              const nums = [];
+              while (nums.length < 6) {
+                const n = String(1 + Math.floor(Math.random() * 49)).padStart(2, '0');
+                if (nums.indexOf(n) === -1) nums.push(n);
+              }
+              return `電腦選號印出來了：【${nums.sort().join(' · ')}】！把彩券小心收進外套內袋。`;
+            }
+            if (item.special === 'sports_bet') {
+              return '買了一張富邦悍將主場獨贏運彩！現在直接走去和興街進新莊棒球場幫悍將加油吧！';
+            }
+            if (item.special === 'eye_exam') {
+              return '「右、上、左、下！」林師傅點點頭說你的視力 1.0 非常清晰，順便送你一張新莊街坊折價券！';
+            }
+            return item.note || `已購買「${item.label}」！`;
+          },
+        });
+        return;
+      }
+
+      if (it.actionType === 'npc_talk' && it.npc) {
+        audio.playSoftChime(true);
+        npcs.setTalkingNpc(it.npc, player.state.x, player.state.z);
+        ui.openNpcDialog(it.npc, weather.state, {
+          getLine: (npc, idx) => npcs.getDialogueForNPC(npc, weather.state, idx),
+          onJoinTrackJog: () => {
+            if (!player.state.trackJogging) player.toggleTrackJog();
+            ui.showMonologue('跟跑友擊掌後直接加入新莊田徑場紅土跑道夜跑！', 5.0);
+          },
+          onCheerStadium: () => {
+            audio.playSoftChime(true);
+            player.state.warmth = Math.min(100, player.state.warmth + 10);
+          },
+          onClose: () => {
+            npcs.setTalkingNpc(null);
+          },
+        });
+        return;
+      }
+
       if (it.cost && player.state.money < it.cost) {
         ui.showMonologue(`摸了摸口袋只剩 NT$ ${player.state.money}，今晚還是先省點花吧。`, 4.5);
         return;
@@ -191,6 +258,7 @@
         ui.togglePhotoMode();
       } else if (e.code === 'Escape') {
         if (XZ.uiModalOpen) {
+          ui.closeDialog();
           ui.toggleMap(true);
           ui.togglePhone(true);
           ui.toggleWeather(true);
@@ -258,6 +326,7 @@
       });
 
       player.update(dt, elapsed, weatherState, {
+        getNearestNpc: (px, pz, maxD) => npcs.getNearestTalkable(px, pz, maxD),
         onFootstep: (inShelter, isRunning, isWet) => audio.playFootstep(inShelter, isRunning, isWet),
         onDiscover: (disc) => {
           audio.playSoftChime(true);

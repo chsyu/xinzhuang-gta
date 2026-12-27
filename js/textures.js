@@ -1533,6 +1533,328 @@ XZ.Textures = (function () {
     return cache.busLed;
   }
 
+  // ================= 7. BASEBALL STADIUM FIELD, SCOREBOARD & WALK-IN SHOP INTERIOR TEXTURES =================
+
+  // Full Xinzhuang Baseball Stadium Diamond Texture (Home Plate at bottom-left (-X, +Z), Outfield top-right (+X, -Z))
+  function getBaseballFieldTexture() {
+    if (cache.baseballField) return cache.baseballField;
+    const c = makeCanvas(1024, 1024);
+    const ctx = c.getContext('2d');
+
+    // Warning track outer dirt ring
+    ctx.fillStyle = '#734b34';
+    ctx.fillRect(0, 0, 1024, 1024);
+
+    // Lush emerald outfield grass circle
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(512, 512, 468, 0, Math.PI * 2);
+    ctx.clip();
+
+    ctx.fillStyle = '#1f632e';
+    ctx.fillRect(0, 0, 1024, 1024);
+
+    // Crisp diagonal mowed stadium turf stripes
+    ctx.save();
+    ctx.translate(512, 512);
+    ctx.rotate(-Math.PI / 4);
+    for (let x = -700; x < 700; x += 52) {
+      ctx.fillStyle = ((x / 52) % 2 === 0) ? 'rgba(66, 152, 74, 0.34)' : 'rgba(16, 60, 26, 0.25)';
+      ctx.fillRect(x, -700, 52, 1400);
+    }
+    ctx.restore();
+
+    // Home plate sits near bottom-left (276, 748) -> Outfield extends toward top-right (748, 276)
+    // Wait: PlaneGeometry rotated -PI/2 around X maps canvas (u:0->1 => +X, v:0->1 => +Z on canvas top=0 => -Z, bottom=1024 => +Z)!
+    // So Home at world (-12, +11) on 56x56 plane => u = (28-12)/56 = 0.285 (292), y = (28+11)/56 = 0.696 (713)
+    const hx = 292;
+    const hy = 713;
+    const bx1 = 493; const by1 = 731; // 1B: world (-1, +12) -> (27/56=493, 40/56=731)
+    const bx2 = 585; const by2 = 438; // 2B: world (+4, -4)  -> (32/56=585, 24/56=438)
+    const bx3 = 274; const by3 = 493; // 3B: world (-13, -1) -> (15/56=274, 27/56=493)
+    const mx = 438;  const my = 567;  // Mound: world (-4, +3) -> (24/56=438, 31/56=567)
+
+    // Infield red-clay dirt fan (skinned infield arc!)
+    ctx.fillStyle = '#9c5a38';
+    ctx.beginPath();
+    ctx.arc(mx, my, 245, -Math.PI * 0.9, Math.PI * 0.42);
+    ctx.lineTo(hx - 40, hy + 40);
+    ctx.closePath();
+    ctx.fill();
+
+    // Infield inner grass diamond
+    ctx.fillStyle = '#256e35';
+    ctx.beginPath();
+    ctx.moveTo(hx + 34, hy - 34);
+    ctx.lineTo(bx1 - 36, by1 - 24);
+    ctx.lineTo(bx2 - 36, by2 + 36);
+    ctx.lineTo(bx3 + 24, by3 + 36);
+    ctx.closePath();
+    ctx.fill();
+
+    // Dirt basepaths connecting home -> 1B -> 2B -> 3B -> home
+    ctx.strokeStyle = '#a8633f';
+    ctx.lineWidth = 42;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(hx, hy);
+    ctx.lineTo(bx1, by1);
+    ctx.lineTo(bx2, by2);
+    ctx.lineTo(bx3, by3);
+    ctx.closePath();
+    ctx.stroke();
+
+    // Home plate dirt circle & Pitcher's mound dirt circle
+    ctx.fillStyle = '#aa6540';
+    ctx.beginPath(); ctx.arc(hx, hy, 56, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(mx, my, 42, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#be7850';
+    ctx.beginPath(); ctx.arc(mx, my, 24, 0, Math.PI * 2); ctx.fill();
+
+    // Fine granular red-clay speckles
+    for (let i = 0; i < 6000; i++) {
+      const gx = (i * 173) % 1024;
+      const gy = (i * 293) % 1024;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.06)';
+      ctx.fillRect(gx, gy, 3, 3);
+    }
+
+    // Crisp white foul lines extending out to outfield wall!
+    ctx.strokeStyle = '#f2f6fa';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    // 1B foul line
+    ctx.moveTo(hx, hy);
+    ctx.lineTo(hx + (bx1 - hx) * 3.1, hy + (by1 - hy) * 3.1);
+    // 3B foul line
+    ctx.moveTo(hx, hy);
+    ctx.lineTo(hx + (bx3 - hx) * 3.1, hy + (by3 - hy) * 3.1);
+    ctx.stroke();
+
+    // White batter's boxes & catcher's box
+    ctx.lineWidth = 4;
+    ctx.strokeRect(hx - 24, hy - 14, 16, 28);
+    ctx.strokeRect(hx + 8, hy - 14, 16, 28);
+
+    // Home plate (white pentagon), Pitcher's rubber & 1B/2B/3B white base bags
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(hx, hy, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(mx - 12, my - 4, 24, 8);
+
+    [[bx1, by1], [bx2, by2], [bx3, by3]].forEach(([bx, by]) => {
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillRect(-10, -10, 20, 20);
+      ctx.restore();
+    });
+
+    ctx.restore();
+    cache.baseballField = toTexture(c);
+    return cache.baseballField;
+  }
+
+  // Giant Illuminated Xinzhuang Baseball Stadium Outfield LED Scoreboard
+  function getBaseballScoreboardTexture() {
+    if (cache.baseballScoreboard) return cache.baseballScoreboard;
+    const c = makeCanvas(512, 256);
+    const ctx = c.getContext('2d');
+
+    ctx.fillStyle = '#07142b';
+    ctx.fillRect(0, 0, 512, 256);
+
+    // Top Fubon Guardians Home Banner
+    ctx.fillStyle = '#0b3a82';
+    ctx.fillRect(0, 0, 512, 52);
+    ctx.fillStyle = '#3cb4ff';
+    ctx.fillRect(0, 50, 512, 4);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 26px "PingFang TC", "Noto Sans TC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('新莊棒球場 · 富邦悍將 主場夜戰', 256, 26);
+
+    // Scorebox table
+    ctx.fillStyle = '#0c1f3d';
+    ctx.fillRect(18, 66, 310, 128);
+    ctx.strokeStyle = '#3366aa';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(18, 66, 310, 128);
+
+    ctx.font = '700 20px "PingFang TC", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#ff8b8b';
+    ctx.fillText('客隊 VISITORS', 30, 102);
+    ctx.fillStyle = '#6ec8ff';
+    ctx.fillText('富邦 GUARDIANS', 30, 158);
+
+    ctx.font = '900 40px "SF Mono", monospace';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#ffd54f';
+    ctx.fillText('3', 312, 105);
+    ctx.fillStyle = '#7dffb2';
+    ctx.fillText('5', 312, 161);
+
+    // Right side: Inning & B/S/O LED dots
+    ctx.fillStyle = '#0c1f3d';
+    ctx.fillRect(342, 66, 152, 128);
+    ctx.strokeRect(342, 66, 152, 128);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffcb47';
+    ctx.font = '900 26px "PingFang TC", sans-serif';
+    ctx.fillText('7 局 下 ▼', 418, 96);
+
+    const drawDots = (label, y, lit, color) => {
+      ctx.fillStyle = '#c8d6e8';
+      ctx.font = '800 18px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(label, 358, y);
+      for (let i = 0; i < 3; i++) {
+        ctx.fillStyle = i < lit ? color : '#1d2b40';
+        ctx.beginPath();
+        ctx.arc(400 + i * 26, y, 8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    };
+    drawDots('B', 132, 2, '#34d399');
+    drawDots('S', 156, 2, '#fbbf24');
+    drawDots('O', 180, 1, '#f87171');
+
+    // Bottom ticker
+    ctx.fillStyle = '#11294d';
+    ctx.fillRect(18, 206, 476, 36);
+    ctx.fillStyle = '#ffe182';
+    ctx.font = '700 18px "PingFang TC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('LIVE 比賽進行中 · 歡迎進場為選手加油！', 256, 224);
+
+    cache.baseballScoreboard = toTexture(c);
+    return cache.baseballScoreboard;
+  }
+
+  // Distinct Walk-In Shop Interior Floor Texture ('tile' | 'wood' | 'warmtile')
+  function getShopInteriorFloorTexture(kind) {
+    const key = 'shopfloor_' + (kind || 'tile');
+    if (cache[key]) return cache[key];
+    const c = makeCanvas(256, 256);
+    const ctx = c.getContext('2d');
+    if (kind === 'wood') {
+      ctx.fillStyle = '#755338';
+      ctx.fillRect(0, 0, 256, 256);
+      for (let y = 0; y < 256; y += 32) {
+        ctx.fillStyle = (y / 32) % 2 === 0 ? 'rgba(255,230,200,0.08)' : 'rgba(0,0,0,0.1)';
+        ctx.fillRect(0, y, 256, 30);
+        ctx.fillStyle = 'rgba(30,18,10,0.45)';
+        ctx.fillRect(0, y + 30, 256, 2);
+      }
+    } else if (kind === 'warmtile') {
+      ctx.fillStyle = '#9e8873';
+      ctx.fillRect(0, 0, 256, 256);
+      for (let y = 0; y < 256; y += 64) {
+        for (let x = 0; x < 256; x += 64) {
+          ctx.fillStyle = ((x / 64 + y / 64) % 2 === 0) ? '#b59d84' : '#967c66';
+          ctx.fillRect(x + 2, y + 2, 60, 60);
+        }
+      }
+    } else {
+      ctx.fillStyle = '#cfd4d8';
+      ctx.fillRect(0, 0, 256, 256);
+      for (let y = 0; y < 256; y += 64) {
+        for (let x = 0; x < 256; x += 64) {
+          ctx.fillStyle = ((x / 64 + y / 64) % 2 === 0) ? '#dfe4e8' : '#ccd2d8';
+          ctx.fillRect(x + 2, y + 2, 60, 60);
+        }
+      }
+    }
+    cache[key] = toTexture(c, 4, 3);
+    return cache[key];
+  }
+
+  // Themed Back-Wall Graphic for Each of the 10 Walk-In Shops!
+  function getShopInteriorWallTexture(interiorType, shopName) {
+    const key = 'shopwall_' + interiorType;
+    if (cache[key]) return cache[key];
+    const c = makeCanvas(512, 256);
+    const ctx = c.getContext('2d');
+
+    const palettes = {
+      convenience: { wall: '#f0f3f5', band: '#007a4d', accent: '#f58220', title: '7-ELEVEN · CITY CAFE · 關東煮', sub: '熱美式 $45 · 關東煮 $55 · 茶葉蛋 $13 · 暖暖包 $25' },
+      optical:     { wall: '#eef4f8', band: '#0c5238', accent: '#ffcf48', title: '寶島眼鏡 · 專業驗光中心', sub: '免費超音波洗鏡 · 視力檢查 · 抗藍光鏡片' },
+      gingerduck:  { wall: '#4d261a', band: '#a81414', accent: '#ffd54f', title: '霸味薑母鴨 · 炭燒陶鍋', sub: '薑母鴨鍋 $350 · 薑母湯 $80 · 麵線 $40 · 凍豆腐 $40' },
+      lottery:     { wall: '#5c1816', band: '#c98e0c', accent: '#fff475', title: '台灣彩券 · 今晚頭獎上看 5 億', sub: '幸運刮刮樂 $100 · 大樂透電選 $50 · 運彩投注' },
+      drinks:      { wall: '#f4f0dc', band: '#0c3b7a', accent: '#f2c318', title: '五十嵐 50嵐 · 飲品價目表', sub: '波霸奶茶 $55 · 四季春青茶 $35 · 熱紅茶拿鐵 $65' },
+      foodshop:    { wall: '#5e432c', band: '#8c2d19', accent: '#ffe1a8', title: '新莊百年食品行 · 在地伴手禮', sub: '新莊鹹光餅 $45 · 古早味麥芽糖 $50 · 手工蛋捲 $90' },
+      drugstore:   { wall: '#f5f4f0', band: '#e86f1c', accent: '#ffe2b8', title: '康是美 COSMED · 美妝藥師諮詢', sub: '發熱暖暖包 $25 · 維他命C熱飲 $45 · 護唇膏 $85' },
+      soymilk:     { wall: '#efe6d5', band: '#a81818', accent: '#ffe169', title: '永和豆漿大王 · 24H 深夜宵夜', sub: '熱豆漿 $25 · 起司蛋餅 $45 · 燒餅油條 $40 · 小籠包 $75' },
+      cafe:        { wall: '#3b2e26', band: '#211c1a', accent: '#ff8a24', title: 'LOUISA COFFEE · 莊園精品咖啡', sub: '莊園美式 $55 · 黑糖雪點奶茶 $60 · 肉桂捲 $65' },
+      ramen:       { wall: '#2b221e', band: '#8f2418', accent: '#ffba6b', title: '北風深夜拉麵 · 職人湯頭', sub: '濃厚豚骨 $160 · 辛味噌拉麵 $170 · 溏心蛋 $30' },
+    };
+    const p = palettes[interiorType] || palettes.convenience;
+
+    ctx.fillStyle = p.wall;
+    ctx.fillRect(0, 0, 512, 256);
+
+    // Top menu / feature banner
+    ctx.fillStyle = p.band;
+    ctx.fillRect(24, 22, 464, 88);
+    ctx.fillStyle = p.accent;
+    ctx.fillRect(24, 106, 464, 6);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 24px "PingFang TC", "Noto Sans TC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(p.title || shopName || '歡迎光臨', 256, 54);
+
+    ctx.fillStyle = '#fff3d6';
+    ctx.font = '600 15px "PingFang TC", sans-serif';
+    ctx.fillText(p.sub, 256, 86);
+
+    // Shop-specific lower wall graphic
+    if (interiorType === 'optical') {
+      // Classic Taiwanese Optometry Eye-Exam C-Chart on the wall!
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(360, 126, 112, 110);
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(360, 126, 112, 110);
+      ctx.fillStyle = '#111827';
+      ctx.font = '900 30px monospace';
+      ctx.fillText('E  C', 416, 152);
+      ctx.font = '900 20px monospace';
+      ctx.fillText('C  E  C', 416, 182);
+      ctx.font = '900 13px monospace';
+      ctx.fillText('E C E C E', 416, 206);
+      ctx.font = '700 10px monospace';
+      ctx.fillText('C E C E C E', 416, 224);
+    } else if (interiorType === 'lottery') {
+      // Glowing Lotto Balls Row
+      const nums = ['07', '16', '24', '33', '41', '48'];
+      nums.forEach((n, idx) => {
+        ctx.fillStyle = idx === 5 ? '#e11d48' : '#f59e0b';
+        ctx.beginPath();
+        ctx.arc(82 + idx * 70, 178, 22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 19px monospace';
+        ctx.fillText(n, 82 + idx * 70, 179);
+      });
+    } else {
+      // Clean decorative wooden/metal wall paneling lines
+      ctx.strokeStyle = 'rgba(0,0,0,0.14)';
+      ctx.lineWidth = 2;
+      for (let x = 40; x < 480; x += 64) {
+        ctx.beginPath(); ctx.moveTo(x, 124); ctx.lineTo(x, 246); ctx.stroke();
+      }
+    }
+
+    cache[key] = toTexture(c);
+    return cache[key];
+  }
+
   return {
     getGlowTexture,
     getMoonTexture,
@@ -1571,5 +1893,9 @@ XZ.Textures = (function () {
     createApartmentFacade,
     getGlassCurtainTexture,
     getBusLedTexture,
+    getBaseballFieldTexture,
+    getBaseballScoreboardTexture,
+    getShopInteriorFloorTexture,
+    getShopInteriorWallTexture,
   };
 })();

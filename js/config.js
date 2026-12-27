@@ -19,12 +19,12 @@ XZ.CONFIG = {
     width: 18,
     halfWidth: 9,
   },
-  // Playable world limits
+  // Playable world limits (expanded so player can walk inside all 10 perimeter shops!)
   bounds: {
-    minX: -140,
-    maxX: 140,
-    minZ: -120,
-    maxZ: 120,
+    minX: -151,
+    maxX: 151,
+    minZ: -131,
+    maxZ: 131,
   },
   // Spawn at NE corner (中華路一段 × 復興路一段) aligned dead-straight West along 復興路一段 sidewalk!
   spawn: {
@@ -206,9 +206,19 @@ XZ.CONFIG = {
 };
 
 // Dynamic street name resolver based on REAL Xinzhuang Sports Park orientation
-XZ.getLocationLabel = function (x, z, inShelter) {
+XZ.getLocationLabel = function (x, z, inShelter, shelterLabel) {
   const r = XZ.CONFIG.roads;
   const p = XZ.CONFIG.park;
+
+  // If player is inside a walk-in shop or inside the baseball stadium, display it directly!
+  if (shelterLabel && shelterLabel.indexOf('店內') !== -1) {
+    return shelterLabel;
+  }
+  const bdx = x - (-66);
+  const bdz = z - (-50);
+  if (bdx * bdx + bdz * bdz < 28.2 * 28.2) {
+    return '新莊棒球場內 · 夜間棒球賽';
+  }
 
   // Inside park landmarks (aligned with Google Maps street sides!)
   if (x > p.minX && x < p.maxX && z > p.minZ && z < p.maxZ) {

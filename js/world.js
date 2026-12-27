@@ -18,6 +18,9 @@ XZ.createWorld = function (scene) {
   const snowMounds = [];
   const snowSheets = [];
   const elevatedPlatforms = []; // Raised walkable floors (pavilions, gazebos, plazas) so player/NPCs never sink!
+  const shopClerks = []; // Animated clerks standing behind counters inside the 10 walk-in shops
+  const walkInShops = []; // Metadata for map markers & NPC recommendations
+  let baseballStadium = null;
 
   const lakeBounds = { x: 64, z: 52, rx: 24, rz: 18 };
   const bridgeInfo = { x: 64, zMin: 34, zMax: 70, halfW: 2.3 };
@@ -375,7 +378,7 @@ XZ.createWorld = function (scene) {
     addWetReflection(96, -79, 10, 10, 'rgba(92,232,184,0.48)', 0.34);
   })();
 
-  // ---- 3B. 新莊棒球場 (NW Quadrant — Textured Stadium Bowl, 4 Floodlight Towers, Ticket Awning) ----
+  // ---- 3B. 新莊棒球場 (NW Quadrant — Walkable Open-Air Stadium with Diamond, Scoreboard, Grandstands & Live Game!) ----
   (function buildBaseballStadium() {
     const sx = -66, sz = -50;
     const g = new THREE.Group();
@@ -386,29 +389,181 @@ XZ.createWorld = function (scene) {
       roughness: 0.48,
       metalness: 0.18,
     });
-    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(27, 29, 13.5, 18), wallMat);
-    bowl.position.y = 6.75;
-    g.add(bowl);
+    const metalRoofMat = new THREE.MeshStandardMaterial({
+      map: Tex.getMetalPanelTexture(),
+      roughness: 0.34,
+      metalness: 0.48,
+    });
 
-    const roofRing = new THREE.Mesh(
-      new THREE.CylinderGeometry(29.8, 27.5, 2.2, 18),
-      new THREE.MeshStandardMaterial({ map: Tex.getMetalPanelTexture(), roughness: 0.34, metalness: 0.48 })
-    );
-    roofRing.position.y = 14.3;
+    // 1) Segmented Open-Air Circular Stadium Outer Wall (16 segments, leaving West & North Gates OPEN for walk-in!)
+    const segCount = 16;
+    const outerR = 29.0;
+    const segW = 11.7;
+    const wallH = 13.5;
+    for (let i = 0; i < segCount; i++) {
+      const a = (i / segCount) * Math.PI * 2; // 0=+X, PI/2=+Z, PI=-X(West/和興街), 1.5*PI=-Z(North/復興路)
+      const isWestGate = i === 8;
+      const isNorthGate = i === 12;
+      const wx = Math.cos(a) * outerR;
+      const wz = Math.sin(a) * outerR;
+
+      if (isWestGate || isNorthGate) {
+        // Open walk-in archway (clear 6.8m wide × 4.6m tall entrance portal!)
+        const lintel = new THREE.Mesh(new THREE.BoxGeometry(segW, wallH - 4.6, 1.4), wallMat);
+        lintel.position.set(wx, 4.6 + (wallH - 4.6) / 2, wz);
+        lintel.rotation.y = -a + Math.PI / 2;
+        g.add(lintel);
+
+        // Gate pillars on left/right edges of portal
+        const sideMat = new THREE.MeshStandardMaterial({ color: 0x1d3a66, roughness: 0.4, metalness: 0.3 });
+        [-4.5, 4.5].forEach((off) => {
+          const px = wx + Math.cos(a + Math.PI / 2) * off;
+          const pz = wz + Math.sin(a + Math.PI / 2) * off;
+          const pil = new THREE.Mesh(new THREE.BoxGeometry(1.4, 4.6, 1.6), sideMat);
+          pil.position.set(px, 2.3, pz);
+          pil.rotation.y = -a + Math.PI / 2;
+          g.add(pil);
+        });
+
+        // Glowing Welcome Entrance Banner right above the open gate
+        const gateTex = Tex.createSignTexture({
+          text: isWestGate ? '新莊棒球場 · 主入口' : '新莊棒球場 · 北側入口',
+          subtext: 'LIVE 棒球比賽進行中 · 歡迎直接步入觀賽',
+          bg: '#092554',
+          fg: '#ffffff',
+          accent: '#54ccff',
+        });
+        const gSign = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 1.9), new THREE.MeshBasicMaterial({ map: gateTex, fog: false }));
+        const outX = Math.cos(a) * (outerR + 0.85);
+        const outZ = Math.sin(a) * (outerR + 0.85);
+        gSign.position.set(outX, 5.7, outZ);
+        gSign.rotation.y = -a + Math.PI / 2;
+        g.add(gSign);
+      } else {
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(segW, wallH, 1.4), wallMat);
+        panel.position.set(wx, wallH / 2, wz);
+        panel.rotation.y = -a + Math.PI / 2;
+        g.add(panel);
+
+        // Perimeter arc colliders (2 small boxes per solid segment so player can't clip walls, while gates stay 100% open)
+        [-2.7, 2.7].forEach((tang) => {
+          const cx = sx + wx + Math.cos(a + Math.PI / 2) * tang;
+          const cz = sz + wz + Math.sin(a + Math.PI / 2) * tang;
+          addCollider(cx - 2.2, cx + 2.2, cz - 2.2, cz + 2.2);
+        });
+      }
+    }
+
+    // Hollow Open-Center Stadium Roof Ring (open sky above the diamond so stars/rain/snow fall right onto the field!)
+    const roofRing = new THREE.Mesh(new THREE.TorusGeometry(28.4, 1.45, 8, 24), metalRoofMat);
+    roofRing.rotation.x = Math.PI / 2;
+    roofRing.position.y = 14.2;
     g.add(roofRing);
 
+    // Signature Fubon Guardians Blue & White Exterior Light Bands
     const band1 = new THREE.Mesh(
-      new THREE.CylinderGeometry(29.3, 29.3, 0.55, 18, 1, true),
+      new THREE.CylinderGeometry(29.85, 29.85, 0.55, 24, 1, true),
       new THREE.MeshBasicMaterial({ color: 0x35a2ff, fog: false })
     );
-    band1.position.y = 11.0;
+    band1.position.y = 11.2;
     const band2 = new THREE.Mesh(
-      new THREE.CylinderGeometry(29.4, 29.4, 0.28, 18, 1, true),
+      new THREE.CylinderGeometry(29.9, 29.9, 0.26, 24, 1, true),
       new THREE.MeshBasicMaterial({ color: 0xe6f6ff, fog: false })
     );
-    band2.position.y = 12.0;
+    band2.position.y = 12.1;
     g.add(band1, band2);
 
+    // 2) Full Walkable Baseball Diamond & Outfield Field Surface!
+    const fieldMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(56, 56),
+      new THREE.MeshStandardMaterial({
+        map: Tex.getBaseballFieldTexture(),
+        roughness: 0.82,
+        metalness: 0.04,
+      })
+    );
+    fieldMesh.rotation.x = -Math.PI / 2;
+    fieldMesh.position.y = 0.06;
+    g.add(fieldMesh);
+
+    // Slight raised dirt pitcher's mound in the infield
+    const moundMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.1, 2.1, 0.22, 14),
+      new THREE.MeshStandardMaterial({ color: 0xa6633f, roughness: 0.92 })
+    );
+    moundMesh.position.set(-4, 0.14, 3);
+    g.add(moundMesh);
+
+    // 3) Outfield Padded Home-Run Wall (NE arc) with Yellow Top Rail
+    const hrWallMat = new THREE.MeshStandardMaterial({ color: 0x0d2b5c, roughness: 0.65 });
+    const hrTopMat = new THREE.MeshBasicMaterial({ color: 0xf7d136, fog: false });
+    for (let i = -3; i <= 3; i++) {
+      const a = -Math.PI / 4 + i * 0.22; // Centered on NE (+X, -Z) center field
+      const rWall = 23.8;
+      const hx = Math.cos(a) * rWall;
+      const hz = Math.sin(a) * rWall;
+      const seg = new THREE.Mesh(new THREE.BoxGeometry(5.5, 2.3, 0.55), hrWallMat);
+      seg.position.set(hx, 1.2, hz);
+      seg.rotation.y = -a + Math.PI / 2;
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.16, 0.6), hrTopMat);
+      rail.position.set(hx, 2.4, hz);
+      rail.rotation.y = -a + Math.PI / 2;
+      g.add(seg, rail);
+    }
+
+    // 4) Giant Illuminated Outfield LED Scoreboard (facing Home Plate!)
+    const sbGroup = new THREE.Group();
+    sbGroup.position.set(17.5, 10.2, -17.5);
+    sbGroup.rotation.y = -Math.PI / 4;
+    const sbFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(16.6, 8.6, 0.8),
+      new THREE.MeshStandardMaterial({ color: 0x101824, roughness: 0.5, metalness: 0.5 })
+    );
+    const sbScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(15.6, 7.8),
+      new THREE.MeshBasicMaterial({ map: Tex.getBaseballScoreboardTexture(), fog: false })
+    );
+    sbScreen.position.z = 0.45;
+    sbGroup.add(sbFrame, sbScreen);
+    [-6.2, 6.2].forEach((px) => {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.4, 10.2, 8), new THREE.MeshStandardMaterial({ color: 0x3b485c, metalness: 0.6 }));
+      leg.position.set(px, -5.1, -0.2);
+      sbGroup.add(leg);
+    });
+    g.add(sbGroup);
+
+    // 5) Tiered Spectator Grandstand Bleachers (curving behind Home Plate, 3B & 1B!)
+    const tierConcrete = new THREE.MeshStandardMaterial({ map: Tex.getConcreteTexture('#4b5563'), roughness: 0.72 });
+    const seatBlueMat = new THREE.MeshStandardMaterial({ color: 0x1a56b0, roughness: 0.5 });
+    const railSteelMat = new THREE.MeshStandardMaterial({ color: 0xc2ccd8, metalness: 0.7, roughness: 0.3 });
+    for (let s = 0; s < 6; s++) {
+      // Arc from South-East (+72°) around South-West Home Plate (+135°) to South-West-West (+152°)
+      const a = Math.PI * 0.35 + s * 0.24;
+      for (let tier = 0; tier < 4; tier++) {
+        const tr = 23.2 + tier * 1.15;
+        const th = 0.6 + tier * 0.72;
+        const step = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.68, 1.1), tierConcrete);
+        step.position.set(Math.cos(a) * tr, th, Math.sin(a) * tr);
+        step.rotation.y = -a + Math.PI / 2;
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.22, 0.55), seatBlueMat);
+        seat.position.set(Math.cos(a) * (tr - 0.1), th + 0.4, Math.sin(a) * (tr - 0.1));
+        seat.rotation.y = -a + Math.PI / 2;
+        g.add(step, seat);
+      }
+      // Front safety railing separating bleachers from infield warning track
+      const fr = 22.1;
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.08, 0.08), railSteelMat);
+      rail.position.set(Math.cos(a) * fr, 1.05, Math.sin(a) * fr);
+      rail.rotation.y = -a + Math.PI / 2;
+      g.add(rail);
+    }
+
+    // Bright interior field lighting so players, bases, and flying ball read crisply at night!
+    const fieldLight = new THREE.PointLight(0xeef6ff, 2.4, 62, 1.35);
+    fieldLight.position.set(sx, 18.5, sz);
+    scene.add(fieldLight);
+
+    // Exterior Landmark Signage & West Ticket Awning
     const signTexN = Tex.createSignTexture({
       text: '新莊棒球場',
       subtext: 'XINZHUANG BASEBALL STADIUM · 和興街66號',
@@ -416,50 +571,66 @@ XZ.createWorld = function (scene) {
       fg: '#ffffff',
       accent: '#54ccff',
     });
-    const signN = new THREE.Mesh(new THREE.PlaneGeometry(18, 4.0), new THREE.MeshBasicMaterial({ map: signTexN, fog: false }));
+    const signN = new THREE.Mesh(new THREE.PlaneGeometry(16, 3.6), new THREE.MeshBasicMaterial({ map: signTexN, fog: false }));
     signN.rotation.y = Math.PI;
-    signN.position.set(0, 6.0, -29.4);
+    signN.position.set(0, 9.5, -29.8);
     g.add(signN);
 
-    const signW = new THREE.Mesh(new THREE.PlaneGeometry(17, 3.8), new THREE.MeshBasicMaterial({ map: signTexN, fog: false }));
+    const signW = new THREE.Mesh(new THREE.PlaneGeometry(15, 3.4), new THREE.MeshBasicMaterial({ map: signTexN, fog: false }));
     signW.rotation.y = -Math.PI / 2;
-    signW.position.set(-29.4, 5.4, 0);
+    signW.position.set(-29.8, 9.5, 0);
     g.add(signW);
 
     const awning = new THREE.Mesh(
-      new THREE.BoxGeometry(5.2, 0.38, 17),
+      new THREE.BoxGeometry(5.2, 0.36, 15),
       new THREE.MeshStandardMaterial({ color: 0x2d415e, roughness: 0.32, metalness: 0.48 })
     );
-    awning.position.set(-31.6, 4.1, 0);
+    awning.position.set(-31.8, 4.4, 0);
     g.add(awning);
-    addShelter(sx - 35, sx - 28.5, sz - 9, sz + 9, '棒球場售票口雨遮');
+    addShelter(sx - 35, sx - 28.5, sz - 8, sz + 8, '棒球場售票口雨遮');
     addWetReflection(sx, sz - 32, 22, 10, 'rgba(66,175,255,0.65)', 0.4);
     addWetReflection(sx - 32, sz, 10, 20, 'rgba(66,175,255,0.62)', 0.4);
 
+    // 4 Towering Stadium Floodlight Masts
     const poleMat = new THREE.MeshStandardMaterial({ color: 0x4b5a70, metalness: 0.6, roughness: 0.4 });
-    [[-19, -19], [19, -19], [-19, 19], [19, 19]].forEach(([tx, tz]) => {
+    [[-21, -21], [21, -21], [-21, 21], [21, 21]].forEach(([tx, tz]) => {
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.8, 34, 8), poleMat);
       pole.position.set(tx, 17, tz);
       g.add(pole);
       const bank = new THREE.Mesh(new THREE.BoxGeometry(5.6, 2.6, 1.1), new THREE.MeshBasicMaterial({ color: 0xd4eeff, fog: false }));
       bank.position.set(tx, 34, tz);
-      bank.lookAt(sx, 20, sz);
+      bank.lookAt(sx, 12, sz);
       g.add(bank);
       addGlowSprite(sx + tx, 34.5, sz + tz, 19, 'rgba(130,200,255,0.55)', 0.46);
       addGlowSprite(sx + tx, 36.2, sz + tz, 3.0, 'rgba(255,60,50,0.95)', 0.78);
     });
 
     worldGroup.add(g);
-    addCollider(sx - 29.5, sx + 29.5, sz - 29.5, sz + 29.5);
-    mapBuildings.push({ type: 'circle', x: sx, z: sz, r: 28, color: '#213c5e', label: '新莊棒球場' });
+    mapBuildings.push({ type: 'circle', x: sx, z: sz, r: 28, color: '#1b4735', label: '新莊棒球場(可進入)' });
+
+    // Publish exact world-space diamond coordinates for live animated baseball match in npcs.js!
+    baseballStadium = {
+      cx: sx,
+      cz: sz,
+      home:  { x: sx - 12, z: sz + 11 },
+      mound: { x: sx - 4,  z: sz + 3 },
+      b1:    { x: sx - 1,  z: sz + 12 },
+      b2:    { x: sx + 4,  z: sz - 4 },
+      b3:    { x: sx - 13, z: sz - 1 },
+      lf:    { x: sx - 5,  z: sz - 16 },
+      cf:    { x: sx + 11, z: sz - 11 },
+      rf:    { x: sx + 15, z: sz + 4 },
+      ss:    { x: sx - 6,  z: sz - 4 },
+      p2b:   { x: sx + 3,  z: sz + 4 },
+    };
 
     interactables.push({
-      id: 'baseball_gate',
-      x: sx - 33.5, z: sz, radius: 5.8,
-      prompt: '在棒球場和興街售票口雨遮下看雨',
-      thought: '空蕩蕩的售票口前積了一層薄水，想起夏天滿場吶喊的夜晚，跟今晚 11 度的冷雨簡直像兩個世界。',
-      warmthDelta: 6,
-      drynessDelta: 8,
+      id: 'baseball_cheer',
+      x: sx - 19, z: sz + 14, radius: 7.5,
+      prompt: '在棒球場看台為富邦悍將大聲加油',
+      thought: '「悍將加油！安打全壘打！」全場球迷一起揮舞加油棒，現場看夜間職棒的熱血氣氛讓人全身發熱！',
+      warmthDelta: 15,
+      sfx: 'cheer',
     });
   })();
 
@@ -1159,9 +1330,332 @@ XZ.createWorld = function (scene) {
     }
 
     const coreDepth = depth - arcadeDepth;
-    const coreMesh = new THREE.Mesh(new THREE.BoxGeometry(width - 0.25, groundH, coreDepth), sideWallMat);
-    coreMesh.position.set(0, groundH / 2, -arcadeDepth / 2);
-    group.add(coreMesh);
+    const wallZ = depth / 2 - arcadeDepth + 0.06;
+    const isOpen = shop && shop.open !== false;
+    const isWalkIn = Boolean(shop && shop.walkIn && isOpen);
+
+    // Helper: convert building-local (lx, lz) point / box to world coordinates for any N/S/E/W orientation
+    const cosR = Math.cos(rotY);
+    const sinR = Math.sin(rotY);
+    function localPt(lx, lz) {
+      return {
+        x: cx + lx * cosR + lz * sinR,
+        z: cz - lx * sinR + lz * cosR,
+      };
+    }
+    function addLocalCollider(minLx, maxLx, minLz, maxLz) {
+      const p1 = localPt(minLx, minLz);
+      const p2 = localPt(maxLx, maxLz);
+      addCollider(Math.min(p1.x, p2.x), Math.max(p1.x, p2.x), Math.min(p1.z, p2.z), Math.max(p1.z, p2.z));
+    }
+    function addLocalShelter(minLx, maxLx, minLz, maxLz, label) {
+      const p1 = localPt(minLx, minLz);
+      const p2 = localPt(maxLx, maxLz);
+      addShelter(Math.min(p1.x, p2.x), Math.max(p1.x, p2.x), Math.min(p1.z, p2.z), Math.max(p1.z, p2.z), label);
+    }
+
+    if (isWalkIn) {
+      // ===== WALK-IN SHOP INTERIOR: Hollow Room, Custom Furniture, Animated Clerk & Open 4.8m Doorway! =====
+      const iType = shop.interiorType || 'convenience';
+      const floorKind = (iType === 'cafe' || iType === 'ramen' || iType === 'foodshop')
+        ? 'wood'
+        : (iType === 'gingerduck' || iType === 'lottery' || iType === 'drinks' ? 'warmtile' : 'tile');
+      const intFloorMat = new THREE.MeshStandardMaterial({
+        map: Tex.getShopInteriorFloorTexture(floorKind),
+        roughness: 0.42,
+        metalness: 0.08,
+      });
+      const intWallColor = (iType === 'cafe' || iType === 'ramen' || iType === 'gingerduck')
+        ? 0x4b382d
+        : (iType === 'lottery' ? 0x6b201c : 0xdce2e8);
+      const intWallMat = new THREE.MeshStandardMaterial({ color: intWallColor, roughness: 0.72 });
+      const backWallMat = new THREE.MeshBasicMaterial({
+        map: Tex.getShopInteriorWallTexture(iType, shop.name),
+        fog: false,
+      });
+
+      // Floor & bright ceiling
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(width - 1.0, coreDepth), intFloorMat);
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.set(0, 0.04, -arcadeDepth / 2);
+      group.add(floor);
+
+      const ceiling = new THREE.Mesh(
+        new THREE.PlaneGeometry(width - 1.0, coreDepth),
+        new THREE.MeshBasicMaterial({ color: shop.warmLight ? 0xfff1d6 : 0xeef6ff, fog: false })
+      );
+      ceiling.rotation.x = Math.PI / 2;
+      ceiling.position.set(0, groundH - 0.1, -arcadeDepth / 2);
+      group.add(ceiling);
+
+      // Left, Right & Back Interior Walls
+      const backW = new THREE.Mesh(new THREE.BoxGeometry(width - 0.3, groundH, 0.5), sideWallMat);
+      backW.position.set(0, groundH / 2, -depth / 2 + 0.25);
+      const backGraphic = new THREE.Mesh(new THREE.PlaneGeometry(width - 2.4, 3.6), backWallMat);
+      backGraphic.position.set(0, 2.05, -depth / 2 + 0.56);
+      const leftW = new THREE.Mesh(new THREE.BoxGeometry(0.55, groundH, coreDepth), intWallMat);
+      leftW.position.set(-width / 2 + 0.38, groundH / 2, -arcadeDepth / 2);
+      const rightW = new THREE.Mesh(new THREE.BoxGeometry(0.55, groundH, coreDepth), intWallMat);
+      rightW.position.set(width / 2 - 0.38, groundH / 2, -arcadeDepth / 2);
+      group.add(backW, backGraphic, leftW, rightW);
+
+      // Front Storefront Glass Wings with WIDE 4.8m Open Walk-In Sliding Doorway in Center!
+      const glassMat = new THREE.MeshStandardMaterial({
+        color: 0xdaf0ff,
+        transparent: true,
+        opacity: 0.28,
+        roughness: 0.12,
+        metalness: 0.25,
+      });
+      const frameMat = new THREE.MeshStandardMaterial({ color: 0x26303d, metalness: 0.6, roughness: 0.35 });
+      [-5.9, 5.9].forEach((gx) => {
+        const pane = new THREE.Mesh(new THREE.BoxGeometry(6.8, 3.3, 0.14), glassMat);
+        pane.position.set(gx, 1.7, wallZ);
+        const topBar = new THREE.Mesh(new THREE.BoxGeometry(6.9, 0.14, 0.2), frameMat);
+        topBar.position.set(gx, 3.35, wallZ);
+        const botBar = new THREE.Mesh(new THREE.BoxGeometry(6.9, 0.36, 0.22), frameMat);
+        botBar.position.set(gx, 0.18, wallZ);
+        group.add(pane, topBar, botBar);
+      });
+      // Doorway lintel & glowing "歡迎光臨 · 可入內" badge + welcome mat
+      const doorFrameL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.5, 0.24), frameMat);
+      doorFrameL.position.set(-2.45, 1.75, wallZ);
+      const doorFrameR = doorFrameL.clone();
+      doorFrameR.position.x = 2.45;
+      const doorTopTex = Tex.createSignTexture({
+        text: '歡迎光臨 · 可直接步入',
+        subtext: shop.clerkTitle ? `${shop.clerkTitle}在內服務` : 'OPEN',
+        bg: shop.bg || '#152540',
+        fg: '#ffffff',
+        accent: shop.accent || '#ffba42',
+      });
+      const doorHeader = new THREE.Mesh(new THREE.BoxGeometry(5.1, 0.85, 0.22), new THREE.MeshBasicMaterial({ map: doorTopTex, fog: false }));
+      doorHeader.position.set(0, 3.65, wallZ + 0.05);
+      const welcomeMat = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.2, 1.15),
+        new THREE.MeshStandardMaterial({ color: 0x3b2d26, roughness: 0.92 })
+      );
+      welcomeMat.rotation.x = -Math.PI / 2;
+      welcomeMat.position.set(0, 0.055, wallZ - 0.5);
+      group.add(doorFrameL, doorFrameR, doorHeader, welcomeMat);
+
+      // Service Counter at Back-Center (localZ = -3.7)
+      const counterColor = {
+        convenience: 0x0d5c3e,
+        optical: 0xe2e8f0,
+        gingerduck: 0x6b2c1d,
+        lottery: 0xa61d1d,
+        drinks: 0x0c3b7a,
+        foodshop: 0x6b4428,
+        drugstore: 0xf2f0eb,
+        soymilk: 0xb8bec6,
+        cafe: 0x3a2a1e,
+        ramen: 0x5c3c24,
+      }[iType] || 0x45505e;
+      const counterMat = new THREE.MeshStandardMaterial({ color: counterColor, roughness: 0.45, metalness: 0.15 });
+      const topMat = new THREE.MeshStandardMaterial({ color: 0xded9cf, roughness: 0.32 });
+      const counter = new THREE.Mesh(new THREE.BoxGeometry(7.2, 1.02, 0.92), counterMat);
+      counter.position.set(0, 0.51, -3.7);
+      const counterTop = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.08, 1.06), topMat);
+      counterTop.position.set(0, 1.05, -3.7);
+      // POS cash register monitor on counter
+      const posBase = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.36, 0.35), new THREE.MeshStandardMaterial({ color: 0x1e242c, roughness: 0.4 }));
+      posBase.position.set(-1.6, 1.26, -3.7);
+      const posScr = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.24), new THREE.MeshBasicMaterial({ color: 0x9be2ff, fog: false }));
+      posScr.position.set(-1.6, 1.32, -3.51);
+      group.add(counter, counterTop, posBase, posScr);
+
+      // Shop-Specific 3D Interior Furniture (Shelves / Tables / Displays!)
+      const woodM = new THREE.MeshStandardMaterial({ color: 0x734b2e, roughness: 0.65 });
+      const shelfM = new THREE.MeshStandardMaterial({ color: 0xd8dee6, roughness: 0.45 });
+      const propColors = [0xd95338, 0x3482c4, 0x3ea86b, 0xe8b238, 0xd46ba6];
+
+      if (iType === 'convenience' || iType === 'drugstore' || iType === 'foodshop') {
+        // Side stocked product aisles on left (-5.8) & right (+5.8), leaving wide center walk aisle!
+        [-6.0, 6.0].forEach((sx, si) => {
+          const rack = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.0, 4.6), iType === 'foodshop' ? woodM : shelfM);
+          rack.position.set(sx, 1.0, -0.2);
+          group.add(rack);
+          for (let row = 0; row < 3; row++) {
+            for (let k = -1; k <= 1; k++) {
+              const box = new THREE.Mesh(
+                new THREE.BoxGeometry(0.42, 0.34, 0.85),
+                new THREE.MeshStandardMaterial({ color: propColors[(si * 3 + row + k + 5) % propColors.length], roughness: 0.5 })
+              );
+              box.position.set(sx + (si === 0 ? 0.45 : -0.45), 0.55 + row * 0.52, -0.2 + k * 1.25);
+              group.add(box);
+            }
+          }
+        });
+      } else if (iType === 'optical') {
+        // Illuminated white glass eyeglasses display showcases on left & right!
+        [-5.6, 5.6].forEach((sx) => {
+          const cab = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.85, 4.4), shelfM);
+          cab.position.set(sx, 0.42, -0.2);
+          const glassTop = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.42, 4.42), glassMat);
+          glassTop.position.set(sx, 1.05, -0.2);
+          group.add(cab, glassTop);
+          for (let k = -1; k <= 1; k++) {
+            const framePair = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 0.14), new THREE.MeshStandardMaterial({ color: 0x1d232b }));
+            framePair.position.set(sx, 0.9, -0.2 + k * 1.2);
+            group.add(framePair);
+          }
+        });
+      } else if (iType === 'gingerduck' || iType === 'soymilk' || iType === 'cafe' || iType === 'ramen') {
+        // Cozy dining tables & stools on left & right sides (with glowing clay pots for 薑母鴨 / warm bowls!)
+        const isLow = iType === 'gingerduck';
+        const tblH = isLow ? 0.56 : 0.78;
+        [-5.6, 5.6].forEach((tx) => {
+          [-1.2, 1.3].forEach((tz) => {
+            const tbl = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.08, 1.2), iType === 'soymilk' ? shelfM : woodM);
+            tbl.position.set(tx, tblH, tz);
+            const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, tblH, 6), frameMat);
+            leg.position.set(tx, tblH / 2, tz);
+            group.add(tbl, leg);
+            [-0.95, 0.95].forEach((so) => {
+              const stool = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, isLow ? 0.32 : 0.46, 8), woodM);
+              stool.position.set(tx + so, isLow ? 0.16 : 0.23, tz);
+              group.add(stool);
+            });
+            if (iType === 'gingerduck') {
+              const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.24, 0.24, 10), new THREE.MeshStandardMaterial({ color: 0x7c3621, roughness: 0.6 }));
+              pot.position.set(tx, tblH + 0.15, tz);
+              const ember = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.06, 8), new THREE.MeshBasicMaterial({ color: 0xff5a1f, fog: false }));
+              ember.position.set(tx, tblH + 0.04, tz);
+              group.add(pot, ember);
+            }
+          });
+        });
+      } else if (iType === 'lottery') {
+        // Scratch-off writing table + glowing red lanterns + golden lucky cat on counter!
+        const desk = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.08, 1.3), woodM);
+        desk.position.set(-5.2, 0.78, 0.2);
+        const dLeg = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.74, 0.2), frameMat);
+        dLeg.position.set(-5.2, 0.37, 0.2);
+        const catGold = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), new THREE.MeshStandardMaterial({ color: 0xf5c438, metalness: 0.55, roughness: 0.28 }));
+        catGold.position.set(2.2, 1.24, -3.7);
+        group.add(desk, dLeg, catGold);
+      } else if (iType === 'drinks') {
+        // Tea dispensers & waiting bench on side
+        for (let k = -1; k <= 1; k++) {
+          const disp = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.55, 10), new THREE.MeshStandardMaterial({ color: 0xb8c4d0, metalness: 0.75, roughness: 0.22 }));
+          disp.position.set(1.2 + k * 0.7, 1.36, -3.7);
+          group.add(disp);
+        }
+        const bench = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.44, 3.6), woodM);
+        bench.position.set(-6.0, 0.22, 0.2);
+        group.add(bench);
+      }
+
+      // Animated 3D Shop Clerk Standing Behind Counter (facing +Z toward entering player!)
+      const clerkGroup = new THREE.Group();
+      clerkGroup.position.set(0.5, 0.05, -4.85);
+      const uniformHex = shop.clerkUniform || shop.bg || '#1f4e78';
+      const cHeadMat = new THREE.MeshStandardMaterial({
+        map: Tex.createOrganicHeadTexture('#efd0b6', '#1c1d22'),
+        roughness: 0.65,
+      });
+      const cTorsoMat = new THREE.MeshStandardMaterial({
+        map: Tex.createParkaWrapTexture(uniformHex, shop.accent || '#ffffff'),
+        roughness: 0.72,
+      });
+      const cSleeveMat = new THREE.MeshStandardMaterial({ color: uniformHex, roughness: 0.75 });
+      const cSkinMat = new THREE.MeshStandardMaterial({ color: 0xe6be9e, roughness: 0.7 });
+      const cPantsMat = new THREE.MeshStandardMaterial({ color: 0x202630, roughness: 0.85 });
+
+      const cTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.185, 0.56, 12), cTorsoMat);
+      cTorso.scale.set(1.12, 1.0, 0.74);
+      cTorso.rotation.y = Math.PI;
+      cTorso.position.y = 1.15;
+      const cHead = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 10), cHeadMat);
+      cHead.scale.set(0.95, 1.1, 1.02);
+      cHead.rotation.y = -Math.PI / 2;
+      cHead.position.y = 1.61;
+      const cLegL = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.54, 6, 8), cPantsMat);
+      cLegL.position.set(-0.1, 0.52, 0);
+      const cLegR = cLegL.clone();
+      cLegR.position.x = 0.1;
+      const cArmL = new THREE.Mesh(new THREE.CapsuleGeometry(0.046, 0.36, 6, 8), cSleeveMat);
+      cArmL.position.set(-0.22, 1.14, 0.06);
+      cArmL.rotation.x = -0.35;
+      const cArmR = new THREE.Group();
+      cArmR.position.set(0.22, 1.36, 0);
+      const cArmRMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.046, 0.36, 6, 8), cSleeveMat);
+      cArmRMesh.position.y = -0.2;
+      const cHandR = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), cSkinMat);
+      cHandR.position.y = -0.42;
+      cArmR.add(cArmRMesh, cHandR);
+      clerkGroup.add(cTorso, cHead, cLegL, cLegR, cArmL, cArmR);
+      group.add(clerkGroup);
+
+      const clerkWorld = localPt(0.5, -4.85);
+      shopClerks.push({
+        group: clerkGroup,
+        armR: cArmR,
+        head: cHead,
+        worldX: clerkWorld.x,
+        worldZ: clerkWorld.z,
+        phase: seed * 0.7,
+      });
+
+      // Hollow Interior Colliders (leaves 4.8m wide center doorway + browsing floor 100% open!)
+      addLocalCollider(-width / 2, width / 2, -depth / 2 - 0.4, -depth / 2 + 0.65);     // Back wall
+      addLocalCollider(-width / 2 - 0.3, -width / 2 + 0.8, -depth / 2, wallZ + 0.25);   // Left wall
+      addLocalCollider(width / 2 - 0.8, width / 2 + 0.3, -depth / 2, wallZ + 0.25);     // Right wall
+      addLocalCollider(-width / 2, -2.4, wallZ - 0.25, wallZ + 0.25);                   // Front-left glass
+      addLocalCollider(2.4, width / 2, wallZ - 0.25, wallZ + 0.25);                     // Front-right glass
+      addLocalCollider(-3.8, 3.8, -4.3, -3.15);                                         // Service counter
+
+      // Register entire interior room as a warm indoor shelter!
+      addLocalShelter(-width / 2 + 0.5, width / 2 - 0.5, -depth / 2 + 0.5, wallZ + 0.2, `${shop.name} 店內`);
+
+      // Register Interactive Clerk Counter Trigger inside the shop!
+      const counterInteractWorld = localPt(0, -1.8);
+      const entranceWorld = localPt(0, wallZ + 1.4);
+      interactables.push({
+        id: 'clerk_' + (shop.shopId || seed),
+        actionType: 'shop_clerk',
+        x: counterInteractWorld.x,
+        z: counterInteractWorld.z,
+        radius: 4.2,
+        prompt: `與「${shop.name}」${shop.clerkTitle || '店員'}（${shop.clerkName || '店員'}）互動`,
+        shopData: {
+          shopId: shop.shopId || ('shop_' + seed),
+          name: shop.name,
+          category: shop.category || '商店',
+          interiorType: iType,
+          clerkName: shop.clerkName || '店員',
+          clerkTitle: shop.clerkTitle || '店員',
+          greeting: shop.greeting || `歡迎光臨${shop.name}！外面冷嗎？慢慢看喔！`,
+          menu: shop.menu || [],
+          chatLines: shop.chatLines || [`歡迎來${shop.name}逛逛！`],
+          sfx: shop.sfx || 'buy',
+        },
+      });
+      walkInShops.push({
+        name: shop.name,
+        category: shop.category || '商店',
+        x: entranceWorld.x,
+        z: entranceWorld.z,
+        road: side === 'N' ? '復興路一段' : side === 'E' ? '中華路一段' : side === 'S' ? '公園路' : '和興街',
+      });
+    } else {
+      // Standard closed exterior storefront
+      const coreMesh = new THREE.Mesh(new THREE.BoxGeometry(width - 0.25, groundH, coreDepth), sideWallMat);
+      coreMesh.position.set(0, groundH / 2, -arcadeDepth / 2);
+      group.add(coreMesh);
+
+      const winKind = !isOpen
+        ? 'shutter'
+        : shop.winKind || (shop.style === '711' || shop.style === 'family' ? 'convenience' : 'food');
+      const winTex = Tex.createShopWindowTexture(winKind, shop && shop.accent);
+      const winMat = isOpen
+        ? new THREE.MeshBasicMaterial({ map: winTex, fog: false })
+        : new THREE.MeshStandardMaterial({ map: winTex, roughness: 0.55, metalness: 0.4 });
+      const winMesh = new THREE.Mesh(new THREE.PlaneGeometry(width - 2.2, 3.25), winMat);
+      winMesh.position.set(0, 1.72, wallZ);
+      group.add(winMesh);
+    }
 
     const frontZ = depth / 2 - 0.35;
     [-width / 2 + 0.6, width / 2 - 0.6].forEach((px) => {
@@ -1177,19 +1671,6 @@ XZ.createWorld = function (scene) {
     ceilLight.rotation.x = Math.PI / 2;
     ceilLight.position.set(0, groundH - 0.05, depth / 2 - arcadeDepth / 2);
     group.add(ceilLight);
-
-    const wallZ = depth / 2 - arcadeDepth + 0.06;
-    const isOpen = shop && shop.open !== false;
-    const winKind = !isOpen
-      ? 'shutter'
-      : shop.winKind || (shop.style === '711' || shop.style === 'family' ? 'convenience' : 'food');
-    const winTex = Tex.createShopWindowTexture(winKind, shop && shop.accent);
-    const winMat = isOpen
-      ? new THREE.MeshBasicMaterial({ map: winTex, fog: false })
-      : new THREE.MeshStandardMaterial({ map: winTex, roughness: 0.55, metalness: 0.4 });
-    const winMesh = new THREE.Mesh(new THREE.PlaneGeometry(width - 2.2, 3.25), winMat);
-    winMesh.position.set(0, 1.72, wallZ);
-    group.add(winMesh);
 
     if (shop) {
       const awning = new THREE.Mesh(
@@ -1243,22 +1724,23 @@ XZ.createWorld = function (scene) {
     worldGroup.add(group);
 
     const halfW = width / 2;
+    const mapCol = isWalkIn ? '#63492c' : (isOpen ? '#36322d' : '#1e242e');
     if (side === 'W') {
-      addCollider(-156, -138.6, pos - halfW, pos + halfW);
+      if (!isWalkIn) addCollider(-156, -138.6, pos - halfW, pos + halfW);
       addShelter(-138.6, -133.5, pos - halfW, pos + halfW, '和興街騎樓下');
-      mapBuildings.push({ type: 'rect', x: -152, z: pos - halfW, w: 16, h: width - 0.4, color: isOpen ? '#36322d' : '#1e242e' });
+      mapBuildings.push({ type: 'rect', x: -152, z: pos - halfW, w: 16, h: width - 0.4, color: mapCol, walkIn: isWalkIn, label: isWalkIn ? shop.vSign : null });
     } else if (side === 'E') {
-      addCollider(138.6, 156, pos - halfW, pos + halfW);
+      if (!isWalkIn) addCollider(138.6, 156, pos - halfW, pos + halfW);
       addShelter(133.5, 138.6, pos - halfW, pos + halfW, '中華路騎樓下');
-      mapBuildings.push({ type: 'rect', x: 136, z: pos - halfW, w: 16, h: width - 0.4, color: isOpen ? '#36322d' : '#1e242e' });
+      mapBuildings.push({ type: 'rect', x: 136, z: pos - halfW, w: 16, h: width - 0.4, color: mapCol, walkIn: isWalkIn, label: isWalkIn ? shop.vSign : null });
     } else if (side === 'N') {
-      addCollider(pos - halfW, pos + halfW, -136, -118.6);
+      if (!isWalkIn) addCollider(pos - halfW, pos + halfW, -136, -118.6);
       addShelter(pos - halfW, pos + halfW, -118.6, -113.5, '復興路騎樓下');
-      mapBuildings.push({ type: 'rect', x: pos - halfW, z: -132, w: width - 0.4, h: 16, color: isOpen ? '#36322d' : '#1e242e' });
+      mapBuildings.push({ type: 'rect', x: pos - halfW, z: -132, w: width - 0.4, h: 16, color: mapCol, walkIn: isWalkIn, label: isWalkIn ? shop.vSign : null });
     } else if (side === 'S') {
-      addCollider(pos - halfW, pos + halfW, 118.6, 136);
+      if (!isWalkIn) addCollider(pos - halfW, pos + halfW, 118.6, 136);
       addShelter(pos - halfW, pos + halfW, 113.5, 118.6, '公園路騎樓下');
-      mapBuildings.push({ type: 'rect', x: pos - halfW, z: 116, w: width - 0.4, h: 16, color: isOpen ? '#36322d' : '#1e242e' });
+      mapBuildings.push({ type: 'rect', x: pos - halfW, z: 116, w: width - 0.4, h: 16, color: mapCol, walkIn: isWalkIn, label: isWalkIn ? shop.vSign : null });
     }
 
     if (isOpen) {
@@ -1276,7 +1758,7 @@ XZ.createWorld = function (scene) {
         const sz = side === 'N' ? -116.2 : side === 'S' ? 116.2 : pos;
         steamEmitters.push({ x: sx, y: 1.5, z: sz, rate: 1.0 });
       }
-      if (shop.interact) {
+      if (shop.interact && !isWalkIn) {
         const ix = side === 'W' ? -135.5 : side === 'E' ? 135.5 : pos;
         const iz = side === 'N' ? -115.5 : side === 'S' ? 115.5 : pos;
         interactables.push(Object.assign({ x: ix, z: iz, radius: 5.2 }, shop.interact));
@@ -1363,18 +1845,114 @@ XZ.createWorld = function (scene) {
   const northShops = [
     { pos: -84, floors: 6, seed: 41, tileColor: '#785046', shop: { name: '萬客什鍋', sub: '石頭火鍋 · 燒酒雞鍋', bg: '#6e1616', fg: '#fff3c4', accent: '#ffba49', vSign: '萬客什鍋', warmLight: true, steam: true, glow: 'rgba(255,120,55,0.75)' } },
     { pos: -64, floors: 5, seed: 42, tileColor: '#877a68', shop: { name: '義倆義式廚房', sub: '復興路一段37號 · 義大利麵 燉飯', bg: '#3d281a', fg: '#fff4dc', accent: '#ffbf69', vSign: '義式廚房', warmLight: true, winKind: 'cafe' } },
-    { pos: -44, floors: 6, seed: 43, tileColor: '#566473', shop: { name: '路易莎咖啡 LOUISA', sub: '莊園拿鐵 · 免費Wi-Fi', bg: '#211c1a', fg: '#ffffff', accent: '#ff8a24', vSign: '路易莎', warmLight: true, winKind: 'cafe', interact: { id: 'shop_louisa', prompt: '買杯熱莊園黑糖雪點奶茶 (NT$ 60)', cost: 60, itemName: '熱莊園奶茶', warmthDelta: 38, thought: '微甜的熱奶茶暖進胃裡，看著店外濕漉漉的復興路一段與棒球場燈塔。', sfx: 'buy' } } },
+    {
+      pos: -44, floors: 6, seed: 43, tileColor: '#566473',
+      shop: {
+        name: '路易莎咖啡 LOUISA', sub: '莊園拿鐵 · 可入內點單內用', bg: '#211c1a', fg: '#ffffff', accent: '#ff8a24', vSign: '路易莎', warmLight: true, winKind: 'cafe',
+        walkIn: true, interiorType: 'cafe', shopId: 'louisa', category: '咖啡廳', clerkName: '小琪', clerkTitle: '咖啡師', clerkUniform: '#2e2622',
+        greeting: '歡迎光臨路易莎！進來吹吹暖氣，要喝杯現煮熱咖啡或拿鐵嗎？',
+        menu: [
+          { label: '莊園熱美式咖啡', cost: 55, warmth: 32, dryness: 12, itemName: '莊園熱美式', note: '現磨黑咖啡的微苦香氣在店裡散開，雙手瞬間暖了起來。' },
+          { label: '熱黑糖雪點奶茶', cost: 60, warmth: 38, dryness: 15, itemName: '黑糖雪點奶茶', note: '綿密奶泡撒上黑糖粉，微甜暖胃，坐在窗邊看棒球場燈柱好愜意。' },
+          { label: '剛烤熱肉桂捲', cost: 65, warmth: 26, dryness: 10, itemName: '溫熱肉桂捲', note: '剛回烤的肉桂捲外酥內軟，配著新莊夜色特別療癒。' },
+        ],
+        chatLines: [
+          '這家店正對面就是棒球場，有比賽的日子開打前整間店都是穿藍色球衣的球迷！',
+          '店裡有暖氣也有座位，想避雨或休息隨時都可以進來坐喔。',
+        ],
+      },
+    },
     { pos: -22, floors: 5, seed: 44, tileColor: '#825746', shop: { name: '珍品餐飲坊 · 鴨肉', sub: '復興路一段97號 · 必比登推薦 薑絲鴨肉湯', bg: '#b81d18', fg: '#fff899', accent: '#ffd54f', vSign: '珍品鴨肉', warmLight: true, steam: true, glow: 'rgba(255,140,60,0.8)', interact: { id: 'shop_zhenpin', prompt: '買碗招牌薑絲鴨肉湯配鴨滷飯 (NT$ 85)', cost: 85, itemName: '薑絲鴨肉湯', warmthDelta: 52, thought: '棒球場正對面的必比登鴨肉名店！清甜的熱湯帶著老薑辛香，寒流夜裡一口下去全身都舒暢了。', sfx: 'buy' } } },
-    { pos: 2, floors: 6, seed: 45, tileColor: '#596b64', shop: { name: '五十嵐 50嵐', sub: '波霸奶茶 · 熱紅茶拿鐵', bg: '#f2c318', fg: '#0c3b7a', accent: '#0c3b7a', vSign: '五十嵐', warmLight: false, winKind: 'cafe', glow: 'rgba(255,215,75,0.72)' } },
-    { pos: 28, floors: 5, seed: 46, tileColor: '#7a4b3f', shop: { name: '霸味薑母鴨', sub: '炭燒陶鍋 · 寒流必吃老薑麻油', bg: '#a81414', fg: '#fff7ad', accent: '#ffd54f', vSign: '薑母鴨', warmLight: true, steam: true, glow: 'rgba(255,105,40,0.85)', interact: { id: 'shop_ginger', prompt: '在薑母鴨店口打包一份暖身薑母湯 (NT$ 80)', cost: 80, itemName: '炭燒薑母湯', warmthDelta: 56, thought: '紅紅的炭火與老薑麻油香在雨夜裡飄出三條街！提著一袋滾燙的薑母鴨湯，整個寒流都不算什麼了。', sfx: 'buy' } } },
+    {
+      pos: 2, floors: 6, seed: 45, tileColor: '#596b64',
+      shop: {
+        name: '五十嵐 50嵐', sub: '波霸奶茶 · 可入內現點手搖', bg: '#f2c318', fg: '#0c3b7a', accent: '#0c3b7a', vSign: '五十嵐', warmLight: false, winKind: 'cafe', glow: 'rgba(255,215,75,0.72)',
+        walkIn: true, interiorType: 'drinks', shopId: '50lan', category: '飲料店', clerkName: '阿哲', clerkTitle: '手搖店員', clerkUniform: '#0c3b7a',
+        greeting: '你好！歡迎光臨五十嵐，今天要喝熱的還是冰的？甜度冰塊都可以客製喔！',
+        menu: [
+          { label: '熱波霸奶茶（微糖）', cost: 55, warmth: 36, dryness: 8, itemName: '50嵐波霸奶茶', note: 'Q彈飽滿的黑糖波霸配上滾燙濃郁的奶茶，標準台灣手搖幸福感！' },
+          { label: '四季春＋珍波椰（一號）', cost: 45, warmth: 16, dryness: 5, itemName: '50嵐一號四季春', note: '點一杯經典一號邊走邊咬，清香茶韻配料超有嚼勁。' },
+          { label: '熱阿薩姆紅茶拿鐵', cost: 65, warmth: 40, dryness: 10, itemName: '熱紅茶拿鐵', note: '鮮奶與阿薩姆紅茶的溫潤比例，握在手心剛剛好。' },
+        ],
+        chatLines: [
+          '剛去運動公園跑完步嗎？很多夜跑的人跑完都會順路來買一杯無糖四季春！',
+          '寒流一來熱紅茶拿鐵和熱波霸奶茶點單率直接翻倍。',
+        ],
+      },
+    },
+    {
+      pos: 28, floors: 5, seed: 46, tileColor: '#7a4b3f',
+      shop: {
+        name: '霸味薑母鴨', sub: '炭燒陶鍋 · 可入內吃鍋暖身', bg: '#a81414', fg: '#fff7ad', accent: '#ffd54f', vSign: '薑母鴨', warmLight: true, steam: true, glow: 'rgba(255,105,40,0.85)',
+        walkIn: true, interiorType: 'gingerduck', shopId: 'gingerduck', category: '薑母鴨', clerkName: '豪哥', clerkTitle: '薑母鴨老闆', clerkUniform: '#8f1919',
+        greeting: '來來來裡面坐！炭火剛燒紅、老薑麻油正香，要外帶一袋還是現場來一鍋？',
+        menu: [
+          { label: '外帶炭燒薑母湯（老薑麻油）', cost: 80, warmth: 55, dryness: 18, itemName: '炭燒薑母湯', note: '提著滾燙的老薑麻油湯，喝一口從喉嚨暖到指尖，寒流直接投降！' },
+          { label: '內用炭燒薑母鴨暖身全鍋', cost: 180, warmth: 80, dryness: 35, itemName: '暖呼呼炭火鍋氣', note: '坐在矮木桌前看著炭火陶鍋翻滾，啃著鴨肉喝著湯，全身暖到冒汗！' },
+          { label: '古早味麻油麵線', cost: 40, warmth: 30, dryness: 12, itemName: '麻油麵線', note: '拌上油蔥與麻油的熱麵線滑順噴香，簡單又滿足。' },
+        ],
+        chatLines: [
+          '我們家復興路這間只要氣溫低於 15 度就天天客滿，炭火陶鍋煮出來的湯頭最香！',
+          '等一下吃飽可以順路走去對面新莊運動公園散步消化一下。',
+        ],
+      },
+    },
     { pos: 54, floors: 6, seed: 47, tileColor: '#7a7165', shop: { name: '狂一鍋 · 台式火鍋', sub: '復興路一段1號 · 爆炒石頭鍋', bg: '#8c1414', fg: '#ffffff', accent: '#ffba42', vSign: '狂一鍋', warmLight: true, steam: true, glow: 'rgba(255,115,65,0.75)' } },
-    { pos: 80, floors: 5, seed: 48, tileColor: '#5b6673', shop: { name: '台灣彩券 · 運彩', sub: '大樂透 · 威力彩 · 刮刮樂', bg: '#d49b0d', fg: '#a10d0d', accent: '#ffffff', vSign: '台灣彩券', warmLight: true, winKind: 'convenience' } },
+    {
+      pos: 80, floors: 5, seed: 48, tileColor: '#5b6673',
+      shop: {
+        name: '台灣彩券 · 運彩', sub: '大樂透 · 刮刮樂 · 可入內試手氣', bg: '#d49b0d', fg: '#a10d0d', accent: '#ffffff', vSign: '台灣彩券', warmLight: true, winKind: 'convenience',
+        walkIn: true, interiorType: 'lottery', shopId: 'lottery', category: '彩券行', clerkName: '麗華姐', clerkTitle: '彩券行老闆娘', clerkUniform: '#b51d1d',
+        greeting: '恭喜發財！今晚頭獎上看五億元，進來吹吹暖氣順便刮一張試手氣吧！',
+        menu: [
+          { label: '現場刮一張「新莊發財刮刮樂」', cost: 100, special: 'scratch_lottery', warmth: 12, dryness: 10, note: '拿著硬幣在櫃檯旁慢慢刮開銀漆……' },
+          { label: '大樂透電腦選號一注', cost: 50, special: 'lotto_quick', warmth: 10, dryness: 8, note: '「嗶！」機器印出一張熱騰騰的六組幸運號碼！' },
+          { label: '台灣運彩：力挺富邦悍將勝出', cost: 50, special: 'sports_bet', warmth: 16, dryness: 8, note: '買張運彩支持隔壁新莊棒球場的主場悍將，看球更刺激！' },
+        ],
+        chatLines: [
+          '這間店靠中華路復興路口，上個月才有人在這裡刮中一萬元喔！',
+          '很多人看完新莊棒球場比賽都會順路進來買張運彩沾沾喜氣。',
+        ],
+      },
+    },
   ];
   northShops.forEach((b) => buildTaiwanShopBuilding(Object.assign({ side: 'N', width: 20 }, b)));
 
   const eastShops = [
-    { pos: -78, floors: 6, seed: 11, tileColor: '#827666', shop: { name: '康是美 COSMED', sub: '藥妝 · 醫美保養', bg: '#e86f1c', fg: '#ffffff', accent: '#fff4d4', vSign: '康是美', warmLight: false, winKind: 'convenience', glow: 'rgba(255,150,70,0.7)' } },
-    { pos: -58, floors: 5, seed: 12, tileColor: '#754e42', shop: { name: '順發機車行', sub: 'SYM · KYMCO 道路救援 換機油', bg: '#162d54', fg: '#ffffff', accent: '#ffba42', vSign: '機車行', warmLight: false, winKind: 'convenience' } },
+    {
+      pos: -78, floors: 6, seed: 11, tileColor: '#827666',
+      shop: {
+        name: '康是美 COSMED', sub: '藥妝 · 暖暖包 · 可入內逛逛', bg: '#e86f1c', fg: '#ffffff', accent: '#fff4d4', vSign: '康是美', warmLight: false, winKind: 'convenience', glow: 'rgba(255,150,70,0.7)',
+        walkIn: true, interiorType: 'drugstore', shopId: 'cosmed', category: '藥妝店', clerkName: '佩珊', clerkTitle: '藥妝顧問', clerkUniform: '#d9641a',
+        greeting: '歡迎光臨康是美！天冷容易乾燥，暖暖包、護唇膏跟維他命熱飲都在架上喔！',
+        menu: [
+          { label: '小白兔手握發熱暖暖包', cost: 25, warmth: 38, dryness: 14, itemName: '發熱暖暖包', note: '拆開用力搓熱塞進外套口袋，手心瞬間像握著小暖爐！' },
+          { label: '熱蜂蜜檸檬維他命C沖泡飲', cost: 45, warmth: 32, dryness: 12, itemName: '維他命C熱飲', note: '酸酸甜甜的熱維他命飲，在冬夜裡補充活力預防感冒。' },
+          { label: '深層滋潤修護護唇膏', cost: 85, warmth: 16, dryness: 22, itemName: '保濕護唇膏', note: '塗上一層清爽不黏膩的護唇膏，冷風吹來嘴唇也不會乾裂了。' },
+        ],
+        chatLines: [
+          '這兩天寒流來，門口那排暖暖包跟薑汁泡澡粉幾乎每小時都在補貨！',
+          '如果有逛累了，對面就是新莊田徑場跟運動公園入口。',
+        ],
+      },
+    },
+    {
+      pos: -58, floors: 5, seed: 12, tileColor: '#754e42',
+      shop: {
+        name: '寶島眼鏡', sub: '專業驗光 · 免費洗眼鏡 · 可入內', bg: '#0c5238', fg: '#ffffff', accent: '#ffcf48', vSign: '寶島眼鏡', warmLight: false, winKind: 'convenience', glow: 'rgba(110,230,175,0.68)',
+        walkIn: true, interiorType: 'optical', shopId: 'optical', category: '眼鏡行', clerkName: '林師傅', clerkTitle: '專業驗光師', clerkUniform: '#e8eef2',
+        greeting: '歡迎光臨寶島眼鏡！鏡片淋到雨起霧了嗎？免費幫你超音波洗一下眼鏡吧！',
+        menu: [
+          { label: '免費超音波清洗眼鏡＋調螺絲', cost: 0, warmth: 12, dryness: 28, itemName: '亮晶晶眼鏡', note: '「嗡嗡嗡——」超音波洗完後鏡片亮得像沒戴一樣，整個新莊街景瞬間變超清晰！' },
+          { label: '免費視力快速檢測（C字表）', cost: 0, special: 'eye_exam', warmth: 10, dryness: 15, note: '盯著牆上的 C 字表比了幾個方向，林師傅笑著說你的雙眼狀態很不錯！' },
+          { label: '防霧抗藍光拭鏡布組', cost: 60, warmth: 10, dryness: 30, itemName: '防霧拭鏡布', note: '擦過防霧布後，就算去吃薑母鴨或淋寒雨，鏡片也不再起白霧了！' },
+        ],
+        chatLines: [
+          '我們在新莊中華路一段開了二十幾年，附近居民調整鼻墊跟洗眼鏡都直接走進來。',
+          '下雨或下雪天鏡片最容易霧掉，記得擦一下防霧拭鏡布喔！',
+        ],
+      },
+    },
     { pos: -38, floors: 6, seed: 13, tileColor: '#5b6a64', shop: { name: '新莊茶坊 · 手搖飲', sub: '手作黑糖薑母茶 · 桂圓紅棗', bg: '#452b12', fg: '#ffe9b8', accent: '#ffae42', vSign: '熱薑茶', warmLight: true, steam: true, winKind: 'cafe', interact: { id: 'shop_tea', prompt: '買杯熱黑糖薑母茶 (NT$ 55)', cost: 55, itemName: '熱黑糖薑母茶', warmthDelta: 38, thought: '微辣的老薑混著黑糖香滑進喉嚨，雙手瞬間暖了起來。', sfx: 'buy' } } },
     { pos: -18, floors: 5, seed: 14, tileColor: '#825548', shop: { name: '忠將蔥蔬餅', sub: '中華路一段182號 · 美秀市場口人氣小吃', bg: '#c92a1d', fg: '#fff599', accent: '#ffd54f', vSign: '蔥蔬餅', warmLight: true, steam: true, glow: 'rgba(255,125,55,0.78)', interact: { id: 'shop_pancake', prompt: '買份剛起鍋的爆量高麗菜蔥蔬餅 (NT$ 50)', cost: 50, itemName: '酥脆蔥蔬餅', warmthDelta: 42, thought: '美秀市場口這攤總是排隊！滿滿高麗菜加蛋煎得金黃酥脆，在雨夜咬下一口太滿足了。', sfx: 'buy' } } },
     { pos: 4, floors: 6, seed: 15, tileColor: '#786e63', shop: { name: '阿亮鹹酥雞 · 滷味', sub: '九層塔現炸 · 寒流宵夜首選', bg: '#8a1616', fg: '#fff5b8', accent: '#ffcf48', vSign: '鹹酥雞', warmLight: true, steam: true, glow: 'rgba(255,110,60,0.75)', interact: { id: 'shop_fried', prompt: '買份熱呼呼鹽酥雞+甜不辣 (NT$ 85)', cost: 85, itemName: '現炸鹽酥雞', warmthDelta: 44, thought: '牛皮紙袋透出滾燙的溫度與胡椒九層塔香氣，在中華路騎樓下偷吃一塊甜不辣太罪惡了。', sfx: 'buy' } } },
@@ -1387,8 +1965,41 @@ XZ.createWorld = function (scene) {
   const southShops = [
     { pos: -80, floors: 5, seed: 21, tileColor: '#7a5244', shop: { name: '公園口大腸麵線', sub: '脆皮臭豆腐 · 蚵仔麵線', bg: '#781d14', fg: '#fff4cc', accent: '#ffba49', vSign: '臭豆腐', warmLight: true, steam: true } },
     { pos: -56, floors: 6, seed: 22, tileColor: '#857868', shop: { name: '福隆一嘉便當', sub: '公園路49號 · 招牌腿庫 雞腿飯', bg: '#b53714', fg: '#fff6cc', accent: '#ffd54f', vSign: '福隆便當', warmLight: true, steam: true } },
-    { pos: -22, floors: 5, seed: 23, tileColor: '#5c6975', shop: { name: '永和豆漿大王', sub: '24H 宵夜 · 熱豆漿 燒餅油條 蛋餅', bg: '#a81818', fg: '#ffffff', accent: '#ffe169', vSign: '永和豆漿', warmLight: true, steam: true, glow: 'rgba(255,140,80,0.75)', interact: { id: 'shop_soy', prompt: '買杯熱豆漿配起司蛋餅 (NT$ 60)', cost: 60, itemName: '滾燙熱豆漿', warmthDelta: 45, thought: '阿姨熟練地舀起冒煙的熱豆漿，寒流夜裡這杯濃郁的焦香味比什麼都療癒。', sfx: 'buy' } } },
-    { pos: 4, floors: 6, seed: 24, tileColor: '#586961', shop: { name: '美廉社 Simple Mart', sub: '公園路門市 · 巷口好鄰居', bg: '#103c78', fg: '#ffffff', accent: '#ffcf33', vSign: '美廉社', warmLight: false, winKind: 'convenience' } },
+    {
+      pos: -22, floors: 5, seed: 23, tileColor: '#5c6975',
+      shop: {
+        name: '永和豆漿大王', sub: '24H 宵夜 · 可入內吃熱豆漿蛋餅', bg: '#a81818', fg: '#ffffff', accent: '#ffe169', vSign: '永和豆漿', warmLight: true, steam: true, glow: 'rgba(255,140,80,0.75)',
+        walkIn: true, interiorType: 'soymilk', shopId: 'soymilk', category: '宵夜豆漿店', clerkName: '美珠姨', clerkTitle: '豆漿阿姨', clerkUniform: '#9c2424',
+        greeting: '少年仔進來坐！剛磨好的滾燙豆漿跟現煎蛋餅正香，要點什麼？',
+        menu: [
+          { label: '滾燙古早味熱豆漿', cost: 25, warmth: 35, dryness: 12, itemName: '滾燙熱豆漿', note: '帶著微微焦香的濃醇熱豆漿滑下喉嚨，雙手瞬間回溫！' },
+          { label: '現煎牽絲起司蛋餅', cost: 45, warmth: 32, dryness: 10, itemName: '起司蛋餅', note: '鐵板滋滋作響剛起鍋，焦脆餅皮包著融化起司加醬油膏超讚！' },
+          { label: '燒餅油條一套', cost: 40, warmth: 28, dryness: 10, itemName: '酥脆燒餅油條', note: '層層酥香的燒餅夾著金黃油條，沾一口熱豆漿最對味。' },
+          { label: '蒸籠鮮肉小籠包（一籠）', cost: 75, warmth: 46, dryness: 15, itemName: '熱騰騰小籠包', note: '掀開竹蒸籠冒出一團白霧，咬開還有滾燙肉汁！' },
+        ],
+        chatLines: [
+          '我們對面就是籃球場跟國民運動中心，打完球肚子餓的年輕人都會來吃宵夜！',
+          '半夜三點我們也開著，新莊晚上睡不著隨時可以來喝碗熱豆漿。',
+        ],
+      },
+    },
+    {
+      pos: 4, floors: 6, seed: 24, tileColor: '#586961',
+      shop: {
+        name: '新莊百年食品行', sub: '鹹光餅 · 古早味零嘴伴手禮 · 可入內', bg: '#7d2a16', fg: '#fff4d6', accent: '#ffcf48', vSign: '食品行', warmLight: true, winKind: 'food', glow: 'rgba(255,190,105,0.7)',
+        walkIn: true, interiorType: 'foodshop', shopId: 'foodshop', category: '食品行', clerkName: '陳伯伯', clerkTitle: '食品行老闆', clerkUniform: '#5c3c24',
+        greeting: '歡迎來逛新莊老字號食品行！剛出爐的新莊鹹光餅跟古早味零嘴都在架上喔！',
+        menu: [
+          { label: '新莊特產・鹹光餅（一袋）', cost: 45, warmth: 24, dryness: 10, itemName: '新莊鹹光餅', note: '新莊最具代表性的傳統平安餅！越嚼越香的麵粉與淡淡芝麻鹽味。' },
+          { label: '古早味麥芽餅乾桶', cost: 50, warmth: 18, dryness: 8, itemName: '古早味麥芽餅', note: '鹹甜酥脆的圓餅夾著拉絲麥芽糖，滿滿童年回憶！' },
+          { label: '手工炭烤芝麻蛋捲禮盒', cost: 90, warmth: 22, dryness: 12, itemName: '手工芝麻蛋捲', note: '濃濃蛋香與黑芝麻香氣，拿來當新莊散步伴手禮最剛好。' },
+        ],
+        chatLines: [
+          '說到新莊伴手禮，鹹光餅跟麥芽糖可是從老街傳承下來的老味道！',
+          '對面公園路籃球場每天晚上都很熱鬧，很多家長帶小孩逛完公園都會順路買零嘴。',
+        ],
+      },
+    },
     { pos: 30, floors: 5, seed: 25, tileColor: '#805145', shop: { name: '老張紅燒牛肉麵', sub: '24小時營業 · 酸菜免費', bg: '#6e1414', fg: '#ffeed2', accent: '#ff9e44', vSign: '牛肉麵', warmLight: true, steam: true } },
     { pos: 56, floors: 5, seed: 26, tileColor: '#7c7266', shop: { name: '暖烘 24H 自助洗衣', sub: '高溫烘乾 · 免費Wi-Fi', bg: '#134263', fg: '#ffffff', accent: '#7ce8ff', vSign: '自助洗衣', warmLight: true, winKind: 'laundry', glow: 'rgba(255,215,140,0.75)', interact: { id: 'shop_laundry', prompt: '在自助洗衣店烘衣機前吹暖風烘乾外套', cost: 0, warmthDelta: 28, drynessDelta: 40, thought: '暖烘烘的衣物柔軟精味道撲面而來，看著滾筒裡翻滾的衣服，身上的濕氣一下子散了大半。', sfx: 'warm' } } },
     { pos: 82, floors: 5, seed: 27, tileColor: '#556170', shop: { name: '康健大藥局', sub: '健保處方 · 口罩 暖暖包', bg: '#0c4f37', fg: '#ffffff', accent: '#70ffb5', vSign: '大藥局', warmLight: false, winKind: 'convenience' } },
@@ -1398,9 +2009,42 @@ XZ.createWorld = function (scene) {
   const westShops = [
     { pos: -72, floors: 5, seed: 31, tileColor: '#7a5144', shop: { name: '球場口切仔麵', sub: '黑白切 · 燙青菜 · 貢丸湯', bg: '#731919', fg: '#ffffff', accent: '#ffba52', vSign: '切仔麵', warmLight: true, steam: true } },
     { pos: -48, floors: 5, seed: 32, tileColor: '#857867', shop: { name: '和興古早味豆花', sub: '熱薑汁豆花 · 紅豆湯圓 燒仙草', bg: '#692f10', fg: '#fff1d1', accent: '#ffb74d', vSign: '熱豆花', warmLight: true, steam: true, interact: { id: 'shop_douhua', prompt: '來碗熱薑汁花生豆花 (NT$ 50)', cost: 50, itemName: '薑汁熱豆花', warmthDelta: 42, thought: '綿密的豆花浸在辛香微甜的薑汁裡，配著和興街安靜的雨聲，整個人都慢下來了。', sfx: 'buy' } } },
-    { pos: -22, floors: 5, seed: 33, tileColor: '#566573', shop: { name: '7-ELEVEN', sub: '和興球場門市', style: '711', vSign: '7-11', bg: '#ffffff', fg: '#006e48', accent: '#f58220', warmLight: false, winKind: 'convenience' } },
+    {
+      pos: -22, floors: 5, seed: 33, tileColor: '#566573',
+      shop: {
+        name: '7-ELEVEN', sub: '和興球場門市 · 可入內購物', style: '711', vSign: '7-11', bg: '#ffffff', fg: '#006e48', accent: '#f58220', warmLight: false, winKind: 'convenience',
+        walkIn: true, interiorType: 'convenience', shopId: '711_hexing', category: '便利商店', clerkName: '阿緯', clerkTitle: '超商店員', clerkUniform: '#006e48', sfx: '711',
+        greeting: '「叮咚！」歡迎光臨 7-ELEVEN 和興球場門市！關東煮跟 CITY CAFE 都是熱騰騰的喔！',
+        menu: [
+          { label: 'CITY CAFE 熱美式咖啡', cost: 45, warmth: 36, dryness: 15, itemName: 'CITY CAFE 熱美式', note: '熱騰騰的紙杯握在手裡，超商的暖氣跟咖啡香瞬間趕走所有寒意。' },
+          { label: '關東煮暖湯組（蘿蔔＋黑輪）', cost: 55, warmth: 44, dryness: 15, itemName: '熱關東煮湯', note: '自己盛了滿滿一碗柴魚高湯配入味白蘿蔔，冬天逛超商最療癒的享受！' },
+          { label: '所長茶葉蛋（一顆）', cost: 13, warmth: 20, dryness: 8, itemName: '熱騰騰茶葉蛋', note: '滷到裂紋滿滿的中藥茶香，剝開蛋殼還燙手！' },
+          { label: '急用輕便暖暖包', cost: 25, warmth: 34, dryness: 12, itemName: '發熱暖暖包', note: '塞進口袋裡慢慢發熱，繼續繞新莊運動公園也不怕冷了。' },
+        ],
+        chatLines: [
+          '往北走幾步就是新莊棒球場主入口，今晚裡面剛好有夜間棒球比賽，你可以直接走進去看喔！',
+          '下雨天或下雪天隨時都可以進來吹暖氣躲雨，不用客氣！',
+        ],
+      },
+    },
     { pos: 8, floors: 4, seed: 34, tileColor: '#756c62', shop: { name: '早安美芝城', sub: '已打烊 · 明早 05:30 營業', bg: '#a32c1f', fg: '#fff2cc', accent: '#ffcf48', vSign: '早餐店', open: false } },
-    { pos: 34, floors: 5, seed: 35, tileColor: '#825548', shop: { name: '北風深夜拉麵', sub: '濃厚豚骨 · 辛味噌', bg: '#1e212b', fg: '#fff4e0', accent: '#ff7043', vSign: '深夜拉麵', warmLight: true, steam: true, interact: { id: 'shop_ramen', prompt: '買碗外帶熱湯辛味噌拉麵 (NT$ 95)', cost: 95, itemName: '熱辛味噌湯', warmthDelta: 50, thought: '拉開木門的瞬間滿屋子豚骨熱氣湧出來，喝一口微辣的湯頭，從頭暖到腳底。', sfx: 'buy' } } },
+    {
+      pos: 34, floors: 5, seed: 35, tileColor: '#825548',
+      shop: {
+        name: '北風深夜拉麵', sub: '濃厚豚骨 · 可入內吧台吃麵', bg: '#1e212b', fg: '#fff4e0', accent: '#ff7043', vSign: '深夜拉麵', warmLight: true, steam: true,
+        walkIn: true, interiorType: 'ramen', shopId: 'ramen', category: '拉麵館', clerkName: '健太郎', clerkTitle: '拉麵師傅', clerkUniform: '#242933',
+        greeting: 'いらっしゃいませ！歡迎進來吧台坐，今晚的豚骨高湯熬了十四個小時！',
+        menu: [
+          { label: '濃厚蒜香豚骨拉麵', cost: 160, warmth: 68, dryness: 28, itemName: '濃厚豚骨拉麵', note: '濃郁乳白湯頭配上炙燒叉燒與硬麵，一口喝下整個人徹底復活！' },
+          { label: '寒流限定・辛味噌拉麵', cost: 170, warmth: 75, dryness: 30, itemName: '辛味噌拉麵', note: '微辣香濃的赤味噌湯頭在寒夜裡太犯規了，吃到額頭微微冒汗！' },
+          { label: '單點半熟溫泉溏心蛋', cost: 30, warmth: 16, dryness: 10, itemName: '溫泉溏心蛋', note: '冰涼鹹香的橘黃蛋黃入口即化，超滿足。' },
+        ],
+        chatLines: [
+          '和興街這邊晚上特別安靜，很多加班晚歸的客人走過網球場就會進來吃一碗熱拉麵。',
+          '麵條軟硬度都可以調整，慢慢吃不用趕！',
+        ],
+      },
+    },
     { pos: 60, floors: 5, seed: 36, tileColor: '#596b63', shop: { name: '新莊剪髮 $100', sub: '快速剪髮 · 體育館對面', bg: '#163563', fg: '#ffffff', accent: '#58c9ff', vSign: '百元剪髮', warmLight: false, winKind: 'convenience' } },
   ];
   westShops.forEach((b) => buildTaiwanShopBuilding(Object.assign({ side: 'W', width: 20 }, b)));
@@ -1747,6 +2391,13 @@ XZ.createWorld = function (scene) {
     if (catMeshGroup) {
       catMeshGroup.scale.y = 1 + Math.sin(elapsedTime * 2.2) * 0.04;
     }
+    // Gentle welcoming wave & head nod for the 10 indoor shop clerks!
+    for (let i = 0; i < shopClerks.length; i++) {
+      const ck = shopClerks[i];
+      ck.head.rotation.z = Math.sin(elapsedTime * 1.4 + ck.phase) * 0.06;
+      ck.armR.rotation.x = -0.5 + Math.sin(elapsedTime * 2.1 + ck.phase) * 0.25;
+      ck.armR.rotation.z = 0.12 + Math.sin(elapsedTime * 2.4 + ck.phase) * 0.14;
+    }
     return sig;
   }
 
@@ -1922,6 +2573,9 @@ XZ.createWorld = function (scene) {
     mapBuildings,
     lakeBounds,
     bridgeInfo,
+    baseballStadium,
+    walkInShops,
+    shopClerks,
     update,
     setWeatherVisuals,
     getSignalState,
