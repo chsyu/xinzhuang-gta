@@ -17,9 +17,10 @@ XZ.createWorld = function (scene) {
   const rainPuddles = [];
   const snowMounds = [];
   const snowSheets = [];
+  const elevatedPlatforms = []; // Raised walkable floors (pavilions, gazebos, plazas) so player/NPCs never sink!
 
-  const lakeBounds = { x: 64, z: 46, rx: 25, rz: 19 };
-  const bridgeInfo = { x: 64, zMin: 27, zMax: 65, halfW: 2.3 };
+  const lakeBounds = { x: 64, z: 52, rx: 24, rz: 18 };
+  const bridgeInfo = { x: 64, zMin: 34, zMax: 70, halfW: 2.3 };
 
   const worldGroup = new THREE.Group();
   scene.add(worldGroup);
@@ -80,12 +81,12 @@ XZ.createWorld = function (scene) {
     { x: -35, y: 5.5, z: -108, color: 0xffcf82, intensity: 2.1, dist: 42 }, // 珍品鴨肉 & 義倆廚房
     { x: 126, y: 5.5, z: -18, color: 0xffc478, intensity: 2.1, dist: 42 },  // 中華路 忠將蔥蔬餅
     { x: -22, y: 5.5, z: 108, color: 0xffbe72, intensity: 2.0, dist: 40 },  // 公園路 永和豆漿
-    { x: -66, y: 12.0, z: -48, color: 0x5eb4ff, intensity: 2.3, dist: 52 }, // 新莊棒球場
-    { x: -12, y: 9.0, z: -56, color: 0xdff0ff, intensity: 1.9, dist: 38 },  // 戶外籃球場
-    { x: -72, y: 9.0, z: 2, color: 0xd8f5e8, intensity: 2.0, dist: 42 },    // 戶外網球場
-    { x: 54, y: 9.0, z: -54, color: 0xffd088, intensity: 2.2, dist: 44 },   // 新莊國民運動中心
-    { x: 2, y: 11.0, z: 44, color: 0xffe4b8, intensity: 1.9, dist: 48 },    // 新莊田徑場
-    { x: 64, y: 5.5, z: 46, color: 0xffbe6b, intensity: 1.9, dist: 38 },    // 景觀湖木橋
+    { x: -64, y: 12.0, z: -48, color: 0x5eb4ff, intensity: 2.3, dist: 52 }, // 新莊棒球場 (NW)
+    { x: 8, y: 9.0, z: 58, color: 0xdff0ff, intensity: 2.0, dist: 42 },     // 戶外籃球場 (公園路側!)
+    { x: -72, y: 9.0, z: 6, color: 0xd8f5e8, intensity: 2.0, dist: 42 },    // 戶外網球場 (和興街側)
+    { x: -56, y: 9.0, z: 54, color: 0xffd088, intensity: 2.2, dist: 44 },   // 新莊國民運動中心 (公園路11號)
+    { x: 56, y: 11.0, z: -44, color: 0xffe4b8, intensity: 1.9, dist: 48 },  // 新莊田徑場 (NE)
+    { x: 64, y: 5.5, z: 52, color: 0xffbe6b, intensity: 1.9, dist: 38 },    // 景觀湖木橋 (SE)
   ];
   heroLights.forEach((hl) => {
     const pl = new THREE.PointLight(hl.color, hl.intensity, hl.dist, 1.55);
@@ -288,12 +289,10 @@ XZ.createWorld = function (scene) {
     metalness: 0.18,
   });
   [
-    { x: 0, z: -18, w: 204, d: 6.2 },   // Main E-W 林蔭大道
-    { x: -34, z: 0, w: 5.5, d: 164 },   // West N-S connector
-    { x: 30, z: 0, w: 5.5, d: 164 },    // East N-S connector
-    { x: 64, z: 22, w: 72, d: 4.5 },    // Lake north promenade
-    { x: 64, z: 68, w: 72, d: 4.5 },    // Lake south promenade
-    { x: 92, z: 46, w: 4.5, d: 52 },    // Lake east path
+    { x: 0, z: -14, w: 204, d: 6.0 },   // Main E-W 林蔭大道
+    { x: -28, z: 0, w: 5.5, d: 164 },   // West N-S boulevard
+    { x: 32, z: 0, w: 5.5, d: 164 },    // East N-S boulevard
+    { x: 0, z: 32, w: 204, d: 5.2 },    // South cross promenade (above 籃球場 & 國民運動中心)
   ].forEach((pp) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(pp.w, pp.d), concreteMat);
     m.rotation.x = -Math.PI / 2;
@@ -415,9 +414,9 @@ XZ.createWorld = function (scene) {
     });
   })();
 
-  // ---- 3C. 戶外籃球場 (2 Full Outdoor Basketball Courts with Acrylic Backboards & Hoops!) ----
+  // ---- 3C. 戶外籃球場 (2 Full Outdoor Basketball Courts — RIGHT ALONG 公園路南側!) ----
   (function buildBasketballCourts() {
-    const bx = -10, bz = -54;
+    const bx = 4, bz = 58;
     const courtTex = Tex.getBasketballCourtTexture();
     const courtMat = new THREE.MeshStandardMaterial({ map: courtTex, roughness: 0.25, metalness: 0.25 });
     const poleMat = new THREE.MeshStandardMaterial({ color: 0x263140, metalness: 0.65, roughness: 0.35 });
@@ -429,17 +428,14 @@ XZ.createWorld = function (scene) {
       const hg = new THREE.Group();
       hg.position.set(hx, 0.22, hz);
       if (facingZ < 0) hg.rotation.y = Math.PI;
-      // Curved steel stanchion
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 3.6, 8), poleMat);
       post.position.set(0, 1.8, -0.8);
       const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 1.25), poleMat);
       arm.position.set(0, 3.35, -0.2);
-      // Translucent acrylic backboard + red square frame
       const board = new THREE.Mesh(new THREE.BoxGeometry(1.85, 1.15, 0.06), glassMat);
       board.position.set(0, 3.45, 0.4);
       const border = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.2, 0.04), new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true }));
       border.position.set(0, 3.45, 0.41);
-      // Orange steel rim + hanging net
       const rim = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.025, 8, 16), rimMat);
       rim.rotation.x = Math.PI / 2;
       rim.position.set(0, 3.05, 0.72);
@@ -450,7 +446,7 @@ XZ.createWorld = function (scene) {
       worldGroup.add(hg);
     }
 
-    [-9.5, 9.5].forEach((dx) => {
+    [-10, 10].forEach((dx) => {
       const cx = bx + dx;
       const surf = new THREE.Mesh(new THREE.PlaneGeometry(16, 30), courtMat);
       surf.rotation.x = -Math.PI / 2;
@@ -462,25 +458,25 @@ XZ.createWorld = function (scene) {
     });
 
     // Court light poles
-    [[-20, -68], [20, -68], [-20, -40], [20, -40]].forEach(([lx, lz]) => {
+    [[-20, -14], [20, -14], [-20, 14], [20, 14]].forEach(([lx, lz]) => {
       const lp = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 8.5, 8), poleMat);
-      lp.position.set(bx + lx, 4.4, lz);
+      lp.position.set(bx + lx, 4.4, bz + lz);
       worldGroup.add(lp);
-      addGlowSprite(bx + lx, 8.6, lz, 5.2, 'rgba(220,242,255,0.72)', 0.48);
+      addGlowSprite(bx + lx, 8.6, bz + lz, 5.2, 'rgba(220,242,255,0.72)', 0.48);
     });
 
-    mapBuildings.push({ type: 'rect', x: bx - 18, z: bz - 15, w: 36, h: 30, color: '#27524f', label: '籃球場' });
+    mapBuildings.push({ type: 'rect', x: bx - 19, z: bz - 15, w: 38, h: 30, color: '#27524f', label: '籃球場' });
     interactables.push({
       id: 'basketball_court',
-      x: bx, z: bz, radius: 7.0,
-      prompt: '站在雨中空無一人的籃球場中線',
-      thought: '平常晚上八點這裡總是擠滿三對三鬥牛的學生，寒流大雨的今晚只剩球框上的水滴往下掉。',
+      x: bx, z: bz, radius: 7.5,
+      prompt: '站在公園路旁的戶外籃球場中線',
+      thought: '緊鄰公園路的戶外籃球場平常晚上總是擠滿鬥牛的球友，路過就能聽見清脆的運球聲。',
     });
   })();
 
-  // ---- 3D. 戶外網球場 (2 Full Regulation Tennis Courts with Nets & Tall Chain-Link Wire Fencing!) ----
+  // ---- 3D. 戶外網球場 (2 Full Regulation Tennis Courts along 和興街西側!) ----
   (function buildTennisCourts() {
-    const tx = -72, tz = 4;
+    const tx = -72, tz = 6;
     const courtTex = Tex.getTennisCourtTexture();
     const courtMat = new THREE.MeshStandardMaterial({ map: courtTex, roughness: 0.24, metalness: 0.22 });
     const fenceMat = new THREE.MeshBasicMaterial({
@@ -494,12 +490,11 @@ XZ.createWorld = function (scene) {
 
     [-10.5, 10.5].forEach((dx) => {
       const cx = tx + dx;
-      const surf = new THREE.Mesh(new THREE.PlaneGeometry(18, 34), courtMat);
+      const surf = new THREE.Mesh(new THREE.PlaneGeometry(18, 32), courtMat);
       surf.rotation.x = -Math.PI / 2;
       surf.position.set(cx, 0.22, tz);
       worldGroup.add(surf);
 
-      // 3D Tennis Net across mid-court!
       const netMesh = new THREE.Mesh(new THREE.PlaneGeometry(13.2, 1.05, 18, 3), netMat);
       netMesh.position.set(cx, 0.76, tz);
       const topTape = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.08, 0.06), new THREE.MeshBasicMaterial({ color: 0xf4f7fa }));
@@ -512,8 +507,7 @@ XZ.createWorld = function (scene) {
       worldGroup.add(netMesh, topTape);
     });
 
-    // Tall Green Chain-Link Perimeter Fencing (3.8m high) with an open East entrance gate so you can walk inside!
-    const fw = 42, fd = 36, fh = 3.8;
+    const fw = 42, fd = 34, fh = 3.8;
     const fNorth = new THREE.Mesh(new THREE.PlaneGeometry(fw, fh), fenceMat);
     fNorth.position.set(tx, 0.2 + fh / 2, tz - fd / 2);
     const fSouth = fNorth.clone();
@@ -521,16 +515,14 @@ XZ.createWorld = function (scene) {
     const fWest = new THREE.Mesh(new THREE.PlaneGeometry(fd, fh), fenceMat);
     fWest.rotation.y = Math.PI / 2;
     fWest.position.set(tx - fw / 2, 0.2 + fh / 2, tz);
-    // East fence split in two leaving a 6m walkable gate in the middle!
-    [-10.5, 10.5].forEach((dz) => {
-      const fE = new THREE.Mesh(new THREE.PlaneGeometry(15, fh), fenceMat);
+    [-10, 10].forEach((dz) => {
+      const fE = new THREE.Mesh(new THREE.PlaneGeometry(14, fh), fenceMat);
       fE.rotation.y = Math.PI / 2;
       fE.position.set(tx + fw / 2, 0.2 + fh / 2, tz + dz);
       worldGroup.add(fE);
     });
     worldGroup.add(fNorth, fSouth, fWest);
 
-    // Fence corner & intermediate posts + night floodlights
     for (let px = -fw / 2; px <= fw / 2; px += 7) {
       [-fd / 2, fd / 2].forEach((pz) => {
         const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, fh, 6), fPoleMat);
@@ -538,30 +530,29 @@ XZ.createWorld = function (scene) {
         worldGroup.add(p);
       });
     }
-    [[-21, -18], [21, -18], [-21, 18], [21, 18]].forEach(([lx, lz]) => {
+    [[-21, -17], [21, -17], [-21, 17], [21, 17]].forEach(([lx, lz]) => {
       const lp = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 9.2, 8), fPoleMat);
       lp.position.set(tx + lx, 4.7, tz + lz);
       worldGroup.add(lp);
       addGlowSprite(tx + lx, 9.4, tz + lz, 5.8, 'rgba(215,248,235,0.75)', 0.5);
     });
 
-    // Subtle perimeter colliders leaving east gate open
     addCollider(tx - fw / 2 - 0.3, tx + fw / 2 + 0.3, tz - fd / 2 - 0.3, tz - fd / 2 + 0.3);
     addCollider(tx - fw / 2 - 0.3, tx + fw / 2 + 0.3, tz + fd / 2 - 0.3, tz + fd / 2 + 0.3);
     addCollider(tx - fw / 2 - 0.3, tx - fw / 2 + 0.3, tz - fd / 2, tz + fd / 2);
 
-    mapBuildings.push({ type: 'rect', x: tx - 21, z: tz - 18, w: 42, h: 36, color: '#1d4c66', label: '網球場' });
+    mapBuildings.push({ type: 'rect', x: tx - 21, z: tz - 17, w: 42, h: 34, color: '#1d4c66', label: '網球場' });
     interactables.push({
       id: 'tennis_court',
       x: tx + 10, z: tz, radius: 6.5,
-      prompt: '走進新莊網球場看雨水打在藍綠球場上',
-      thought: '鐵絲網圍籬外的和興街靜悄悄的，藍綠色的硬地球場積著一層反光的薄水，球網隨風輕輕晃動。',
+      prompt: '走進新莊網球場看藍綠硬地球場',
+      thought: '鐵絲網圍籬外的和興街靜悄悄的，藍綠色的硬地球場在夜燈下顯得格外清新。',
     });
   })();
 
-  // ---- 3E. 新莊國民運動中心 (NE Quadrant — Textured Concrete & Warm Curtain Glass) ----
+  // ---- 3E. 新莊國民運動中心 (SW Quadrant — 公園路 11 號, facing 公園路南側!) ----
   (function buildSportsCenter() {
-    const cx = 56, cz = -54;
+    const cx = -58, cz = 56;
     const g = new THREE.Group();
     g.position.set(cx, 0.18, cz);
 
@@ -577,46 +568,45 @@ XZ.createWorld = function (scene) {
       new THREE.MeshStandardMaterial({ map: Tex.getConcreteTexture('#235943'), roughness: 0.48, metalness: 0.2 })
     );
     roof.position.y = 13.0;
-    roof.rotation.z = 0.04;
+    roof.rotation.z = -0.04;
     g.add(roof);
 
+    // Warm illuminated curtain glass facing South (公園路 11 號) & West (和興街)
     const warmGlass = new THREE.MeshBasicMaterial({ map: Tex.getGlassCurtainTexture(true), fog: false });
-    const facadeN = new THREE.Mesh(new THREE.PlaneGeometry(34, 8.6), warmGlass);
-    facadeN.rotation.y = Math.PI;
-    facadeN.position.set(0, 5.2, -13.14);
-    const facadeE = new THREE.Mesh(new THREE.PlaneGeometry(20, 8.6), warmGlass);
-    facadeE.rotation.y = Math.PI / 2;
-    facadeE.position.set(20.14, 5.2, 0);
-    g.add(facadeN, facadeE);
+    const facadeS = new THREE.Mesh(new THREE.PlaneGeometry(34, 8.6), warmGlass);
+    facadeS.position.set(0, 5.2, 13.14);
+    const facadeW = new THREE.Mesh(new THREE.PlaneGeometry(20, 8.6), warmGlass);
+    facadeW.rotation.y = -Math.PI / 2;
+    facadeW.position.set(-20.14, 5.2, 0);
+    g.add(facadeS, facadeW);
 
     const signTex = Tex.createSignTexture({
       text: '新莊國民運動中心',
-      subtext: '溫水游泳池 · 體適能中心 · 室內慢跑道',
+      subtext: '公園路11號 · 溫水游泳池 · 體適能中心',
       bg: '#0c3a30',
       fg: '#ffffff',
       accent: '#7cf5c4',
     });
-    const signN = new THREE.Mesh(new THREE.PlaneGeometry(17, 3.4), new THREE.MeshBasicMaterial({ map: signTex, fog: false }));
-    signN.rotation.y = Math.PI;
-    signN.position.set(0, 10.8, -13.24);
-    g.add(signN);
+    const signS = new THREE.Mesh(new THREE.PlaneGeometry(17, 3.4), new THREE.MeshBasicMaterial({ map: signTex, fog: false }));
+    signS.position.set(0, 10.8, 13.24);
+    g.add(signS);
 
     const awning = new THREE.Mesh(
       new THREE.BoxGeometry(16, 0.42, 5.2),
       new THREE.MeshStandardMaterial({ color: 0x29394a, metalness: 0.5, roughness: 0.3 })
     );
-    awning.position.set(0, 4.1, -15.4);
+    awning.position.set(0, 4.1, 15.4);
     g.add(awning);
-    addShelter(cx - 8, cx + 8, cz - 18.2, cz - 12.8, '國民運動中心門廊');
-    addWetReflection(cx, cz - 18, 28, 12, 'rgba(255,210,125,0.62)', 0.42);
+    addShelter(cx - 8, cx + 8, cz + 12.8, cz + 18.2, '國民運動中心門廊');
+    addWetReflection(cx, cz + 18, 28, 12, 'rgba(255,210,125,0.62)', 0.42);
 
+    // Hot Beverage Vending Machine next to entrance on 公園路!
     const vm = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.2, 1.1), new THREE.MeshStandardMaterial({ color: 0xe6edf5, roughness: 0.3 }));
-    vm.position.set(12, 1.1, -13.8);
+    vm.position.set(12, 1.1, 13.8);
     const vmFront = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.65), new THREE.MeshBasicMaterial({ color: 0xffe0b5, fog: false }));
-    vmFront.rotation.y = Math.PI;
-    vmFront.position.set(12, 1.2, -14.38);
+    vmFront.position.set(12, 1.2, 14.38);
     g.add(vm, vmFront);
-    addGlowSprite(cx + 12, 1.6, cz - 14.8, 3.2, 'rgba(255,215,150,0.8)', 0.52);
+    addGlowSprite(cx + 12, 1.6, cz + 14.8, 3.2, 'rgba(255,215,150,0.8)', 0.52);
 
     worldGroup.add(g);
     addCollider(cx - 20.5, cx + 20.5, cz - 13.5, cz + 13.5);
@@ -624,33 +614,32 @@ XZ.createWorld = function (scene) {
 
     interactables.push({
       id: 'vending_soup',
-      x: cx + 12, z: cz - 16.2, radius: 4.5,
+      x: cx + 12, z: cz + 16.2, radius: 4.5,
       prompt: '投幣買罐熱玉米濃湯 (NT$ 30)',
       cost: 30,
       itemName: '熱罐玉米濃湯',
       warmthDelta: 30,
-      thought: '「叩咚」一聲滾出來的燙手鋁罐，先貼在冰冷的臉頰上敷了五秒才拉開拉環。',
+      thought: '「叩咚」一聲滾出來的燙手鋁罐，先貼在臉頰上敷了五秒才拉開拉環。',
       sfx: 'vending',
     });
   })();
 
-  // ---- 3F. 陽光草坪 (Sunlit Lawn), 草坪矮燈 & 中央景觀樓 (Park Observation Pavilion) ----
+  // ---- 3F. 陽光草坪 (Sunlit Lawn) & 中央景觀涼亭 (With Exact Walkable Raised Floor Height!) ----
   (function buildSunlitLawnAndPavilion() {
-    // Wide lush grass zone with subtle warm bollard garden lights & stepping stones
-    const lawnCenterX = 2, lawnCenterZ = -2;
+    // Wide lush grass zone across Central-North (between 棒球場, 田徑場 & 林蔭大道)
+    const lawnCenterX = 0, lawnCenterZ = -48;
     const stoneMat = new THREE.MeshStandardMaterial({ map: Tex.getConcreteTexture('#586270'), roughness: 0.45 });
     for (let i = -5; i <= 5; i++) {
       const step = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.65, 0.08, 10), stoneMat);
-      step.position.set(lawnCenterX + i * 2.8, 0.21, lawnCenterZ + Math.sin(i * 0.55) * 3.2);
+      step.position.set(lawnCenterX + i * 3.0, 0.21, lawnCenterZ + Math.sin(i * 0.55) * 4.0);
       worldGroup.add(step);
     }
 
-    // Low warm park lawn bollard lights (草坪矮柱燈 — makes the wide grass lawn clearly visible & cozy at night!)
     const bollardMat = new THREE.MeshStandardMaterial({ color: 0x262e38, metalness: 0.55, roughness: 0.4 });
     const bollardLampMat = new THREE.MeshBasicMaterial({ color: 0xffd288, fog: false });
     const lawnBollards = [
-      [-18, -8], [-6, -12], [10, -10], [24, -6], [44, -10], [66, -12], [82, -6],
-      [-18, 8], [14, 10], [46, 6], [76, 6],
+      [-18, -64], [-4, -64], [14, -64], [-18, -32], [14, -32],
+      [-16, 4], [14, 4], [-16, 20], [16, 20],
     ];
     lawnBollards.forEach(([bx, bz]) => {
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.95, 8), bollardMat);
@@ -662,96 +651,108 @@ XZ.createWorld = function (scene) {
       addWetReflection(bx, bz, 4.8, 4.8, 'rgba(130,195,110,0.34)', 0.32);
     });
 
-    // 中央景觀樓 (Park Observation Pavilion overlooking 陽光草坪 & 棒球場)
-    const px = 48, pz = -2;
-    const pavBase = new THREE.Mesh(
-      new THREE.CylinderGeometry(6.2, 6.8, 0.6, 8),
-      new THREE.MeshStandardMaterial({ map: Tex.getConcreteTexture('#4b5461'), roughness: 0.5 })
+    // 中央景觀涼亭 (Center of 陽光草坪 — top surface at Y = 0.56 with low entry step, registered in elevatedPlatforms!)
+    const px = 2, pz = 6;
+    const pavStep = new THREE.Mesh(
+      new THREE.CylinderGeometry(7.0, 7.3, 0.22, 8),
+      new THREE.MeshStandardMaterial({ map: Tex.getConcreteTexture('#404954'), roughness: 0.55 })
     );
-    pavBase.position.set(px, 0.45, pz);
+    pavStep.position.set(px, 0.26, pz);
+    const pavBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(6.2, 6.5, 0.36, 8),
+      new THREE.MeshStandardMaterial({ map: Tex.getConcreteTexture('#4f5a69'), roughness: 0.5 })
+    );
+    pavBase.position.set(px, 0.38, pz);
     const pavRoof = new THREE.Mesh(
       new THREE.ConeGeometry(7.4, 2.8, 8),
       new THREE.MeshStandardMaterial({ map: Tex.getConcreteTexture('#2c4254'), roughness: 0.42 })
     );
-    pavRoof.position.set(px, 6.2, pz);
-    worldGroup.add(pavBase, pavRoof);
+    pavRoof.position.set(px, 6.0, pz);
+    worldGroup.add(pavStep, pavBase, pavRoof);
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 4.4, 8), bollardMat);
-      col.position.set(px + Math.cos(a) * 5.2, 2.8, pz + Math.sin(a) * 5.2);
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 4.3, 8), bollardMat);
+      col.position.set(px + Math.cos(a) * 5.2, 2.7, pz + Math.sin(a) * 5.2);
       worldGroup.add(col);
     }
-    addGlowSprite(px, 4.6, pz, 5.4, 'rgba(255,205,120,0.75)', 0.52);
+    addGlowSprite(px, 4.5, pz, 5.4, 'rgba(255,205,120,0.75)', 0.52);
     addShelter(px - 5.5, px + 5.5, pz - 5.5, pz + 5.5, '陽光草坪景觀涼亭');
+    // Register exact raised walkable floor heights so player & NPCs NEVER sink into the floor!
+    elevatedPlatforms.push({ type: 'circle', x: px, z: pz, r: 6.3, topY: 0.56 });
+    elevatedPlatforms.push({ type: 'circle', x: px, z: pz, r: 7.2, topY: 0.37 });
 
-    mapBuildings.push({ type: 'rect', x: -24, z: -12, w: 50, h: 24, color: '#1f422b', label: '陽光草坪' });
+    mapBuildings.push({ type: 'rect', x: -22, z: -66, w: 46, h: 42, color: '#1f422b', label: '陽光草坪' });
   })();
 
-  // ---- 3G. 新莊體育館 (SW Quadrant) ----
+  // ---- 3G. 新莊體育館 (East-Center — 中華路一段 75 號, facing 中華路一段!) ----
   (function buildGymnasium() {
-    const gx = -62, gz = 50;
+    const gx = 68, gz = 6;
     const g = new THREE.Group();
     g.position.set(gx, 0.18, gz);
 
-    const plaza = new THREE.Mesh(new THREE.BoxGeometry(52, 0.35, 44), concreteMat);
-    plaza.position.y = 0.18;
+    const plaza = new THREE.Mesh(new THREE.BoxGeometry(42, 0.32, 38), concreteMat);
+    plaza.position.y = 0.16;
     g.add(plaza);
 
     const base = new THREE.Mesh(
-      new THREE.BoxGeometry(42, 10, 32),
+      new THREE.BoxGeometry(34, 10, 30),
       new THREE.MeshStandardMaterial({ map: Tex.getConcreteTexture('#364357'), roughness: 0.48, metalness: 0.24 })
     );
     base.position.y = 5.3;
     g.add(base);
 
     const dome = new THREE.Mesh(
-      new THREE.SphereGeometry(23, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.46),
+      new THREE.SphereGeometry(20, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.46),
       new THREE.MeshStandardMaterial({ map: Tex.getConcreteTexture('#516680'), roughness: 0.32, metalness: 0.5 })
     );
-    dome.scale.set(1.05, 0.52, 0.8);
+    dome.scale.set(0.95, 0.52, 0.92);
     dome.position.y = 9.5;
     g.add(dome);
 
+    // Glowing glass lobby facing East (中華路一段 75 號!)
     const lobby = new THREE.Mesh(
-      new THREE.PlaneGeometry(26, 6.2),
+      new THREE.PlaneGeometry(22, 6.2),
       new THREE.MeshBasicMaterial({ map: Tex.getGlassCurtainTexture(false), fog: false })
     );
-    lobby.position.set(0, 3.6, 16.15);
+    lobby.rotation.y = Math.PI / 2;
+    lobby.position.set(17.15, 3.6, 0);
     g.add(lobby);
 
     const signTex = Tex.createSignTexture({
       text: '新莊體育館',
-      subtext: 'XINZHUANG GYMNASIUM',
+      subtext: '中華路一段75號 · XINZHUANG GYMNASIUM',
       bg: '#10243d',
       fg: '#ffffff',
       accent: '#7cd4ff',
     });
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(15, 3.4), new THREE.MeshBasicMaterial({ map: signTex, fog: false }));
-    sign.position.set(0, 8.6, 16.25);
+    sign.rotation.y = Math.PI / 2;
+    sign.position.set(17.25, 8.6, 0);
     g.add(sign);
 
     const canopy = new THREE.Mesh(
-      new THREE.BoxGeometry(18, 0.45, 5),
+      new THREE.BoxGeometry(5, 0.45, 18),
       new THREE.MeshStandardMaterial({ color: 0x324155, roughness: 0.3, metalness: 0.5 })
     );
-    canopy.position.set(0, 4.4, 18.5);
+    canopy.position.set(19.5, 4.4, 0);
     g.add(canopy);
-    addShelter(gx - 9, gx + 9, gz + 15.5, gz + 21.5, '新莊體育館大門雨遮');
-    addWetReflection(gx, gz + 21, 22, 10, 'rgba(130,205,255,0.6)', 0.38);
+    addShelter(gx + 16.5, gx + 22.5, gz - 9, gz + 9, '新莊體育館大門雨遮');
+    addWetReflection(gx + 21, gz, 10, 22, 'rgba(130,205,255,0.6)', 0.38);
 
     worldGroup.add(g);
-    addCollider(gx - 21.5, gx + 21.5, gz - 16.5, gz + 16.5);
-    mapBuildings.push({ type: 'rect', x: gx - 21, z: gz - 16, w: 42, h: 32, color: '#274060', label: '新莊體育館' });
+    addCollider(gx - 17.5, gx + 17.5, gz - 15.5, gz + 15.5);
+    elevatedPlatforms.push({ type: 'rect', minX: gx - 21, maxX: gx + 21, minZ: gz - 19, maxZ: gz + 19, topY: 0.5 });
+    mapBuildings.push({ type: 'rect', x: gx - 17, z: gz - 15, w: 34, h: 30, color: '#274060', label: '新莊體育館' });
   })();
 
-  // ---- 3H. 新莊田徑場 (Athletic Track & Field Stadium — 6-Lane PU Track + Striped Soccer Pitch + Grandstand!) ----
+  // ---- 3H. 新莊田徑場 (NE Quadrant — 6-Lane PU Track + Striped Soccer Pitch + Grandstand!) ----
   (function buildTrackField() {
-    const tx = 2, tz = 46;
+    const tx = 62, tz = -46;
     const g = new THREE.Group();
     g.position.set(tx, 0.22, tz);
 
     const trackPlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(48, 56),
+      new THREE.PlaneGeometry(46, 52),
       new THREE.MeshStandardMaterial({
         map: Tex.getTrackFieldTexture(),
         transparent: true,
@@ -762,9 +763,8 @@ XZ.createWorld = function (scene) {
     trackPlane.rotation.x = -Math.PI / 2;
     g.add(trackPlane);
 
-    // White Soccer Goalposts at north & south ends of the athletic infield!
     const goalMat = new THREE.MeshStandardMaterial({ color: 0xeaf0f7, roughness: 0.35 });
-    [-14.5, 14.5].forEach((gzOff) => {
+    [-13.5, 13.5].forEach((gzOff) => {
       const crossbar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 5.2, 8), goalMat);
       crossbar.rotation.z = Math.PI / 2;
       crossbar.position.set(0, 2.1, gzOff);
@@ -775,36 +775,34 @@ XZ.createWorld = function (scene) {
       g.add(crossbar, postL, postR);
     });
 
-    // Concrete Covered Grandstand Bleachers along West edge of Track!
     const standMat = new THREE.MeshStandardMaterial({ map: Tex.getConcreteTexture('#404b5c'), roughness: 0.6 });
     for (let tier = 0; tier < 4; tier++) {
-      const step = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.65, 28), standMat);
-      step.position.set(-24.5 - tier * 0.95, 0.4 + tier * 0.62, 0);
+      const step = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.65, 26), standMat);
+      step.position.set(-23.5 - tier * 0.95, 0.4 + tier * 0.62, 0);
       g.add(step);
     }
     const standRoof = new THREE.Mesh(
-      new THREE.BoxGeometry(6.8, 0.4, 30),
+      new THREE.BoxGeometry(6.8, 0.4, 28),
       new THREE.MeshStandardMaterial({ color: 0x3b485b, metalness: 0.45, roughness: 0.35 })
     );
-    standRoof.position.set(-25.6, 5.6, 0);
+    standRoof.position.set(-24.6, 5.6, 0);
     standRoof.rotation.z = -0.1;
     g.add(standRoof);
 
-    // Track perimeter floodlight poles
     const pMat = new THREE.MeshStandardMaterial({ color: 0x3b4656, metalness: 0.6 });
-    [[-23, -24], [23, -24], [-23, 24], [23, 24]].forEach(([lx, lz]) => {
+    [[-22, -22], [22, -22], [-22, 22], [22, 22]].forEach(([lx, lz]) => {
       const lp = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 12.5, 8), pMat);
       lp.position.set(lx, 6.25, lz);
       g.add(lp);
       addGlowSprite(tx + lx, 12.8, tz + lz, 7.5, 'rgba(255,232,190,0.68)', 0.45);
     });
 
-    addCollider(tx - 28.5, tx - 23.8, tz - 14.5, tz + 14.5);
+    addCollider(tx - 27.5, tx - 22.8, tz - 13.5, tz + 13.5);
     worldGroup.add(g);
-    mapBuildings.push({ type: 'ellipse', x: tx, z: tz, rx: 22, rz: 26, color: '#592926', label: '新莊田徑場' });
+    mapBuildings.push({ type: 'ellipse', x: tx, z: tz, rx: 21, rz: 24, color: '#592926', label: '新莊田徑場' });
   })();
 
-  // ---- 3I. 景觀湖、木棧拱橋 & 湖畔涼亭 (SE Quadrant) ----
+  // ---- 3I. 景觀湖、木棧拱橋 & 湖畔涼亭 (SE Quadrant — Raised Gazebo Floor Height Registered!) ----
   (function buildScenicLake() {
     const lx = lakeBounds.x, lz = lakeBounds.z;
     const water = new THREE.Mesh(
@@ -852,7 +850,7 @@ XZ.createWorld = function (scene) {
     });
     addWetReflection(lx, lz, 18, 18, 'rgba(255,180,95,0.58)', 0.44);
 
-    const gx = 89, gz = 26;
+    const gx = 91, gz = 34;
     const gazeboFloor = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 4.6, 0.35, 6), concreteMat);
     gazeboFloor.position.set(gx, 0.35, gz);
     const gazeboRoof = new THREE.Mesh(
@@ -869,18 +867,20 @@ XZ.createWorld = function (scene) {
     }
     addGlowSprite(gx, 3.65, gz, 4.2, 'rgba(255,205,120,0.8)', 0.58);
     addShelter(gx - 4.2, gx + 4.2, gz - 4.2, gz + 4.2, '景觀湖畔涼亭');
+    // Register exact gazebo floor height so player & NPCs stand ON TOP cleanly!
+    elevatedPlatforms.push({ type: 'circle', x: gx, z: gz, r: 4.6, topY: 0.53 });
 
     interactables.push({
       id: 'lake_bridge',
       x: lx, z: lz, radius: 5.5,
-      prompt: '靠在木橋欄杆上看雨落湖面',
-      thought: '湖面被密密麻麻的雨點敲出一圈又一圈微光，木橋下吹來的寒風讓人忍不住把圍巾再拉高一點。',
+      prompt: '靠在木橋欄杆上看湖景',
+      thought: '站在景觀湖木橋中央，四周的微風與燈影倒映在湖面上，整個人都安靜了下來。',
     });
     interactables.push({
       id: 'lake_gazebo',
       x: gx, z: gz, radius: 4.5,
-      prompt: '在湖畔涼亭稍作歇息躲雨',
-      thought: '收起傘甩掉水珠，坐在涼亭聽雨聲順著屋簷滴成一條線，雙腿終於能喘口氣。',
+      prompt: '在湖畔涼亭稍作歇息',
+      thought: '坐在涼亭長椅上吹吹晚風，遠處公園路的車燈一輛輛駛過。',
       warmthDelta: 12,
       drynessDelta: 20,
     });
@@ -1034,11 +1034,11 @@ XZ.createWorld = function (scene) {
     if (Math.abs(x + 66) > 18 && Math.abs(x - 56) > 18) addTree(x, -83.5, 1.0);
     if (Math.abs(x + 62) > 18) addTree(x, 83.5, 1.0);
   }
-  // Trees lining 陽光草坪 & 林蔭大道
+  // Trees lining 陽光草坪 & 林蔭大道 (clear of all courts & stadiums)
   [
-    [-26, -24, 1.15], [16, -24, 1.2], [72, -24, 1.15],
-    [-24, 12, 1.1], [24, 12, 1.15], [76, 12, 1.2],
-    [88, 66, 1.2], [38, 70, 1.1], [-92, 26, 1.1],
+    [-26, -24, 1.15], [16, -24, 1.2], [28, -68, 1.15],
+    [-24, 16, 1.1], [28, 16, 1.15], [90, 68, 1.2],
+    [34, 70, 1.1], [-92, 28, 1.1], [-18, -70, 1.15],
   ].forEach(([x, z, s]) => addTree(x, z, s));
 
   // ================= 5. DENSE TAIWANESE STREETFRONTS & MULTI-FLOOR SIGNBOARDS =================
@@ -1572,12 +1572,12 @@ XZ.createWorld = function (scene) {
       // 和興街 (West road)
       [-111, -66, 4.5, 6.4], [-124, -34, 4.6, 6.8], [-111, 4, 4.4, 6.2], [-124, 38, 4.6, 6.6],
       [-111, 68, 4.4, 6.0],
-      // Inside Park: 林蔭大道, 籃球場, 網球場, 田徑場, 體育館廣場
-      [10, -18, 5.6, 4.2], [-34, -18, 5.2, 4.0], [48, -18, 5.8, 4.2],
-      [-18, -54, 5.4, 4.6], [-2, -54, 5.2, 4.4], // Basketball courts
-      [-82, 4, 5.6, 4.6], [-62, 4, 5.4, 4.4],    // Tennis courts
-      [2, 46, 7.0, 5.6], [-10, 60, 5.8, 4.2],    // Track & Field
-      [-62, 70, 6.2, 4.6], [42, 22, 5.2, 3.8],
+      // Inside Park: 林蔭大道, 籃球場 (公園路側), 網球場, 田徑場 (NE), 陽光草坪
+      [10, -14, 5.6, 4.2], [-28, -14, 5.2, 4.0], [32, 32, 5.8, 4.2],
+      [-6, 58, 5.4, 4.6], [14, 58, 5.2, 4.4],     // Basketball courts along 公園路
+      [-82, 6, 5.6, 4.6], [-62, 6, 5.4, 4.4],     // Tennis courts
+      [62, -46, 7.0, 5.6], [52, -32, 5.8, 4.2],   // Track & Field (NE)
+      [42, 32, 5.2, 3.8], [-28, 32, 5.4, 4.0],
     ];
     puddleSpots.forEach(([px, pz, w, h], idx) => {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), puddleMat);
@@ -1779,6 +1779,24 @@ XZ.createWorld = function (scene) {
       const t = (z - bridgeInfo.zMin) / (bridgeInfo.zMax - bridgeInfo.zMin);
       return 0.32 + Math.sin(t * Math.PI) * 1.45;
     }
+    // Check raised walkable platforms (pavilions, gazebos, stadium plazas) so player & NPCs never sink!
+    let highest = -1;
+    for (let i = 0; i < elevatedPlatforms.length; i++) {
+      const ep = elevatedPlatforms[i];
+      if (ep.type === 'circle') {
+        const dx = x - ep.x;
+        const dz = z - ep.z;
+        if (dx * dx + dz * dz <= ep.r * ep.r && ep.topY > highest) {
+          highest = ep.topY;
+        }
+      } else if (ep.type === 'rect') {
+        if (x >= ep.minX && x <= ep.maxX && z >= ep.minZ && z <= ep.maxZ && ep.topY > highest) {
+          highest = ep.topY;
+        }
+      }
+    }
+    if (highest > 0) return highest;
+
     const inRoadX = Math.abs(x - r.westX) < r.halfWidth || Math.abs(x - r.eastX) < r.halfWidth;
     const inRoadZ = Math.abs(z - r.northZ) < r.halfWidth || Math.abs(z - r.southZ) < r.halfWidth;
     if (inRoadX || inRoadZ) return 0.02;

@@ -115,40 +115,40 @@ XZ.CONFIG = {
       name: '新莊棒球場',
       road: '和興街 66 號 / 復興路一段',
       subtitle: '寒雨裡的藍色主場燈條與四座高聳照明塔',
-      x: -54, z: -84, radius: 24,
-      thought: '休賽季的寒流雨夜，棒球場外沒有應援加油聲，只剩雨滴打在售票口雨遮上的節奏。',
+      x: -64, z: -80, radius: 24,
+      thought: '棒球場外沒有應援加油聲的夜晚，仰頭看著四座高聳照明塔特別安靜。',
     },
     {
       id: 'sports_center',
       name: '新莊國民運動中心',
-      road: '復興路一段 × 中華路一段',
-      subtitle: '透出暖黃燈光的弧形綠屋頂玻璃帷幕',
-      x: 52, z: -82, radius: 22,
-      thought: '隔著起霧的落地玻璃看到裡面有人在跑步機上慢跑，外面卻是 11 度的東北季風。',
+      road: '公園路 11 號',
+      subtitle: '公園路旁透出暖黃燈光的弧形綠屋頂玻璃帷幕',
+      x: -58, z: 80, radius: 22,
+      thought: '隔著玻璃看到裡面有人在跑步機上慢跑，公園路上的晚風吹來很舒服。',
     },
     {
       id: 'gymnasium',
       name: '新莊體育館',
-      road: '和興街 × 公園路',
-      subtitle: '銀灰弧形巨蛋屋頂 ‧ 雨水沿著廣場階梯反光',
-      x: -52, z: 76, radius: 24,
-      thought: '體育館前寬闊的石板廣場被雨水洗得像一面黑鏡，倒映著公園路的紅綠燈與霓虹。',
+      road: '中華路一段 75 號',
+      subtitle: '銀灰弧形巨蛋屋頂 · 面向中華路一段廣場',
+      x: 92, z: 6, radius: 24,
+      thought: '體育館前寬闊的石板廣場倒映著中華路一段的紅綠燈與街景招牌。',
     },
     {
       id: 'scenic_lake',
       name: '運動公園景觀湖木橋',
       road: '公園內東南側',
-      subtitle: '昏黃路燈倒映在雨紋粼粼的湖面上',
-      x: 58, z: 42, radius: 20,
-      thought: '站在木橋中央聽雨打在湖面上，中華路一段的車聲彷彿退到了很遠的地方。',
+      subtitle: '昏黃路燈倒映在粼粼的湖面上',
+      x: 64, z: 52, radius: 20,
+      thought: '站在木橋中央看著湖面微光，中華路與公園路的車聲彷彿退到了很遠的地方。',
     },
     {
       id: 'track_field',
       name: '新莊田徑場',
-      road: '中華路一段 × 公園路',
-      subtitle: '被雨淋濕發亮的紅土跑道與空曠看台',
-      x: 10, z: 36, radius: 22,
-      thought: '平時總是滿滿夜跑人群的田徑場，寒流大雨的今晚連一雙跑鞋的腳步聲都沒有。',
+      road: '復興路一段 × 中華路一段',
+      subtitle: '六道紅土跑道與夜間慢跑人群',
+      x: 62, z: -46, radius: 24,
+      thought: '標準六道紅土跑道與中央足球場，好天氣的晚上總有許多人在這裡夜跑繞圈。',
     },
     {
       id: 'zhenpin_duck',
@@ -210,15 +210,15 @@ XZ.getLocationLabel = function (x, z, inShelter) {
   const r = XZ.CONFIG.roads;
   const p = XZ.CONFIG.park;
 
-  // Inside park landmarks
+  // Inside park landmarks (aligned with Google Maps street sides!)
   if (x > p.minX && x < p.maxX && z > p.minZ && z < p.maxZ) {
-    if (x < -34 && z < -18) return '新莊棒球場周邊廣場';
-    if (x >= -34 && x < 24 && z < -28) return '運動公園 · 戶外籃球場';
-    if (x >= 24 && z < -26) return '新莊國民運動中心前';
-    if (x < -46 && z >= -18 && z < 26) return '運動公園 · 戶外網球場';
-    if (x < -30 && z >= 26) return '新莊體育館前廣場';
-    if (x >= -30 && x < 34 && z >= 18) return '新莊田徑場';
-    if (x >= 34 && z >= 18) return '運動公園 · 景觀湖木棧道';
+    if (x < -30 && z < -18) return '新莊棒球場周邊廣場';
+    if (x >= 32 && z < -18) return '新莊田徑場';
+    if (x < -46 && z >= -18 && z < 28) return '運動公園 · 戶外網球場';
+    if (x >= 38 && z >= -18 && z < 28) return '新莊體育館前廣場';
+    if (x < -28 && z >= 28) return '新莊國民運動中心前 (公園路側)';
+    if (x >= -28 && x < 34 && z >= 34) return '運動公園 · 戶外籃球場 (公園路側)';
+    if (x >= 34 && z >= 28) return '運動公園 · 景觀湖木棧道';
     return '新莊運動公園 · 陽光草坪';
   }
 

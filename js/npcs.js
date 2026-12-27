@@ -37,9 +37,9 @@ XZ.createNPCs = function (scene, world) {
     { x: 56, z: 116 }, { x: 4, z: 116 }, { x: -22, z: 116 }, { x: -56, z: 116 },
     // West 和興街騎樓
     { x: -136, z: -48 }, { x: -136, z: -22 }, { x: -136, z: 34 },
-    // Park shelters: Grandstand roof, Sports Center canopy, Pavilions, Bus shelters, Baseball awning
-    { x: -24.5, z: 42 }, { x: -24.5, z: 50 }, { x: 56, z: -70 }, { x: 48, z: -2 },
-    { x: 89, z: 26 }, { x: -97, z: -50 }, { x: -62, z: 68 }, { x: -14, z: -86.8 }, { x: 106.8, z: 18 },
+    // Park shelters: Grandstand roof (NE track), Sports Center canopy (SW 公園路), Pavilions, Bus shelters, Baseball awning, Gymnasium awning
+    { x: 37.5, z: -42 }, { x: 37.5, z: -50 }, { x: -58, z: 71 }, { x: 2, z: 6 },
+    { x: 91, z: 34 }, { x: -97, z: -50 }, { x: 87, z: 6 }, { x: -14, z: -86.8 }, { x: 106.8, z: 18 },
   ];
 
   function findNearestShelter(x, z) {
@@ -261,18 +261,18 @@ XZ.createNPCs = function (scene, world) {
   ];
   streetWalkers.forEach((w) => registerNPC('street', w.x, w.z, w));
 
-  // ================= 2. POPULATE 8 ATHLETIC TRACK JOGGERS (新莊田徑場 6道橢圓跑道!) =================
-  // Track center = (2, 46), oval half-width ~18.5..21.5m, half-length ~21.5..25m
+  // ================= 2. POPULATE 8 ATHLETIC TRACK JOGGERS (新莊田徑場 NE 6道橢圓跑道!) =================
+  // Track center = (62, -46), oval half-width ~16.5..19.5m, half-length ~19.5..22.5m
   for (let i = 0; i < 8; i++) {
-    const laneOffset = (i % 4) * 0.95;
-    const rx = 17.5 + laneOffset;
-    const rz = 21.2 + laneOffset;
+    const laneOffset = (i % 4) * 0.9;
+    const rx = 16.5 + laneOffset;
+    const rz = 19.6 + laneOffset;
     const angle = (i / 8) * Math.PI * 2;
-    const sx = 2 + Math.cos(angle) * rx;
-    const sz = 46 + Math.sin(angle) * rz;
+    const sx = 62 + Math.cos(angle) * rx;
+    const sz = -46 + Math.sin(angle) * rz;
     registerNPC('jogger', sx, sz, {
-      trackCenterX: 2,
-      trackCenterZ: 46,
+      trackCenterX: 62,
+      trackCenterZ: -46,
       rx,
       rz,
       trackAngle: angle,
@@ -283,33 +283,32 @@ XZ.createNPCs = function (scene, world) {
 
   // ================= 3. POPULATE 8 PARK STROLLERS (林蔭大道、陽光草坪、景觀湖木橋!) =================
   const parkStrollers = [
-    // 林蔭大道 (Main E-W boulevard)
-    { x: 64, z: -18, axis: 'x', minV: -88, maxV: 88, dir: -1, speed: 1.3 },
-    { x: 8, z: -16.5, axis: 'x', minV: -88, maxV: 88, dir: 1, speed: 1.25 },
-    { x: -46, z: -19.2, axis: 'x', minV: -88, maxV: 88, dir: 1, speed: 1.4 },
-    // 景觀湖木棧拱橋 (Strolling right across the wooden bridge over the lake!)
-    { x: 63.2, z: 36, axis: 'z', minV: 24, maxV: 66, dir: 1, speed: 1.1 },
-    { x: 64.9, z: 56, axis: 'z', minV: 24, maxV: 66, dir: -1, speed: 1.15 },
-    // 陽光草坪 & 環園步道
-    { x: 30, z: -4, axis: 'z', minV: -66, maxV: 66, dir: 1, speed: 1.35 },
-    { x: -34, z: 10, axis: 'z', minV: -66, maxV: 66, dir: -1, speed: 1.3 },
-    { x: 4, z: -4, axis: 'x', minV: -20, maxV: 26, dir: 1, speed: 1.15 },
+    // 林蔭大道 (Main E-W boulevard at Z = -14)
+    { x: 36, z: -14, axis: 'x', minV: -86, maxV: 86, dir: -1, speed: 1.3 },
+    { x: -10, z: -12.8, axis: 'x', minV: -86, maxV: 86, dir: 1, speed: 1.25 },
+    { x: -52, z: -15.2, axis: 'x', minV: -86, maxV: 86, dir: 1, speed: 1.4 },
+    // 景觀湖木棧拱橋 (Strolling right across the wooden bridge over the SE lake!)
+    { x: 63.2, z: 42, axis: 'z', minV: 31, maxV: 72, dir: 1, speed: 1.1 },
+    { x: 64.9, z: 62, axis: 'z', minV: 31, maxV: 72, dir: -1, speed: 1.15 },
+    // 陽光草坪 & 公園步道
+    { x: 32, z: 14, axis: 'z', minV: -66, maxV: 66, dir: 1, speed: 1.35 },
+    { x: -28, z: -8, axis: 'z', minV: -66, maxV: 66, dir: -1, speed: 1.3 },
+    { x: 0, z: -44, axis: 'x', minV: -18, maxV: 22, dir: 1, speed: 1.15 },
   ];
   parkStrollers.forEach((p) => registerNPC('park', p.x, p.z, p));
 
-  // ================= 4. POPULATE 4 OUTDOOR BASKETBALL PLAYERS + BOUNCING BALLS =================
-  // Basketball courts at (-19.5, -54) and (-0.5, -54)
+  // ================= 4. POPULATE 4 OUTDOOR BASKETBALL PLAYERS + BOUNCING BALLS (公園路側!) =================
+  // Basketball courts along 公園路 at (-6, 58) and (14, 58)
   const bballSpecs = [
-    { cx: -19.5, cz: -54, homeX: -22.5, homeZ: -61, hoopZ: -67.4 },
-    { cx: -19.5, cz: -54, homeX: -16.5, homeZ: -58, hoopZ: -67.4 },
-    { cx: -0.5, cz: -54, homeX: -3.5, homeZ: -47, hoopZ: -40.6 },
-    { cx: -0.5, cz: -54, homeX: 2.5, homeZ: -49, hoopZ: -40.6 },
+    { cx: -6, cz: 58, homeX: -9, homeZ: 51, hoopZ: 44.6 },
+    { cx: -6, cz: 58, homeX: -3, homeZ: 54, hoopZ: 44.6 },
+    { cx: 14, cz: 58, homeX: 11, homeZ: 65, hoopZ: 71.4 },
+    { cx: 14, cz: 58, homeX: 17, homeZ: 63, hoopZ: 71.4 },
   ];
   bballSpecs.forEach((b) => registerNPC('basketball', b.homeX, b.homeZ, b));
 
-  // 2 Bouncing 3D Orange Basketballs
   const ballMat = new THREE.MeshStandardMaterial({ color: 0xd96420, roughness: 0.55 });
-  [[-19.5, -60], [-0.5, -48]].forEach(([bx, bz], idx) => {
+  [[-6, 52], [14, 64]].forEach(([bx, bz], idx) => {
     const ball = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), ballMat);
     ball.position.set(bx, 0.4, bz);
     scene.add(ball);
@@ -317,15 +316,15 @@ XZ.createNPCs = function (scene, world) {
   });
 
   // ================= 5. POPULATE 2 OUTDOOR TENNIS PLAYERS + VOLLEYING BALL =================
-  // East tennis court center at (-61.5, 4)
-  registerNPC('tennis', -61.5, -8.5, { homeX: -61.5, homeZ: -8.5, side: -1 });
-  registerNPC('tennis', -61.5, 16.5, { homeX: -61.5, homeZ: 16.5, side: 1 });
+  // East tennis court center at (-61.5, 6)
+  registerNPC('tennis', -61.5, -6.5, { homeX: -61.5, homeZ: -6.5, side: -1 });
+  registerNPC('tennis', -61.5, 18.5, { homeX: -61.5, homeZ: 18.5, side: 1 });
 
   const tBall = new THREE.Mesh(
     new THREE.SphereGeometry(0.065, 8, 8),
     new THREE.MeshBasicMaterial({ color: 0xe6ff4d, fog: false })
   );
-  tBall.position.set(-61.5, 1.5, 4);
+  tBall.position.set(-61.5, 1.5, 6);
   scene.add(tBall);
   courtProps.tennisBall = tBall;
 
@@ -387,7 +386,7 @@ XZ.createNPCs = function (scene, world) {
         courtProps.tennisBall.position.set(
           -61.5 + Math.sin(elapsedTime * 0.95) * 3.4,
           1.15 + arc * 1.65,
-          4 + u * 11.8
+          6 + u * 11.4
         );
       }
     }
